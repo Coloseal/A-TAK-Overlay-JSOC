@@ -46,23 +46,24 @@ No separate interact key. You can also click the minimized tablet to expand it.
   sits on the very bottom edge; on the normal desktop it rests on top of the taskbar. It follows that automatically.
 - **Drag it** anywhere (click without dragging = expand). Drop it near the bottom and it snaps flush to the bottom edge.
   Dragging needs a free mouse - in a game that is capturing the mouse, use the settings below instead.
-- **Settings > MINIMIZED TABLET:** size, how much of it shows, transparency, **raise from bottom** (lift it up to clear HUD
-  / keybinds), and Bottom-right / Bottom-center / Bottom-left presets. It can also be turned off completely.
+- **Settings > Minimized:** size, how much of it shows, transparency, **raise from bottom** (lift it up to clear HUD
+  / keybinds), and Left / Middle / Right buttons. It can also be turned off completely.
 
 ## Settings (gear icon, top right of the tablet)
+Pages down the left side, and a search box (Ctrl+F) that finds any setting. Changes show on the tablet at once.
 - **Theme:** Coyote Tan, Black, Ranger Green, Arid, JG Camo, MultiCam (live preview), and **Custom Wrap**: pick any
   picture (PNG, JPG, WebP, BMP, GIF) and it is wrapped over the tablet's body. The metal shading, the rubber parts,
   the buttons and the screen stay, so it looks like a vinyl skin. The picture fills the tablet (centred, extra is cropped).
   Each person's picture is kept on their own PC (`%LocalAppData%\TacOverlay\wrap.png`); nothing is uploaded anywhere.
 - **Monitor** it opens on, **position**, **size**, **transparency**, animation on/off, minimized peek on/off,
   **lock mouse while expanded** on/off
-- **Keybinds:** click a box, press the keys you want - any keyboard key, alone or with Ctrl / Alt / Shift
+- **Shortcuts:** click a box, press the keys you want - any keyboard key, alone or with Ctrl / Alt / Shift
 - Refresh page, change the map URL, reset position, start with Windows, **Quit**
 Drag the tablet by its frame (it remembers where, and which monitor); resize from the bottom-right corner.
 Everything is saved in `TacOverlay.ini` next to the exe (`PageWidth`, `AnimMs`, `DockWidth` live there too).
 
 ## Layouts
-Settings > **LAYOUT** switches the device picture:
+Settings > **Look** switches the device picture:
 - **ATAK tablet** - the wide rugged tablet (screen about 2.1 : 1).
 - **Pilot display** - a multi-function display with a button row on every side (screen about 1.5 : 1, nearly 4:3).
 Everything else (size, transparency, the minimized peek, themes, Custom Wrap, keys) works the same. Each layout remembers
@@ -75,13 +76,13 @@ On the pilot display every button is live and has a label on the screen next to 
 - **Right:** BACK | FWD | REFRESH | ADS (block ads on/off) | XPAR (transparency) | LOCK (mouse lock on/off)
 - **Bottom:** MSN CLK (mission clock start / pause) | MSN RST | LOCAL / ZULU | COPY URL | SCREENSHOT (to clipboard) | ZOOM (reset)
 - **Rockers:** VID/BRT = transparency, BK LT/BRT = tablet size, VID/CON = page zoom. **OFF** switch = minimize.
-Timer lengths are set in Settings > "Timer presets". When one ends the status light flashes, the labels flash, the minimized
+Timer lengths are set in Settings > Clock & timers. When one ends the status light flashes, the labels flash, the minimized
 tablet shows "TMR n DONE", and it beeps (switch off in settings). The little minimized tablet also shows the time / the next timer.
 The **ATAK tablet** gets two round buttons beside the globe: a stopwatch (timer menu) and a notes page.
 The **notes pad** has 4 pages, saved on your PC as you type (`%LocalAppData%\TacOverlay\notes`), with COPY and CLEAR.
 "Keep the page clear of the labels" (settings) shrinks the page so the labels never cover it.
 
-## More keys (all changeable in Settings > MORE KEYS; right-click a box to switch a key off)
+## More keys (all changeable in Settings > Shortcuts; the x beside a box switches that key off)
 | Key | Action |
 |---|---|
 | Ctrl+Alt+P | **Peek** - HOLD it: the tablet is open only while you hold the key |
@@ -96,15 +97,15 @@ The **PAGE** button flips between three pages. Page 1 is the everyday set (map, 
 Page 2 is tools: **bookmarks** (BM1-BM6, set in Settings), **LOG +** (adds a time-stamped line to the mission log = notes page "LOG"),
 **BRG/DIST** (bearing + distance between two grids), **9-LINE** (CAS template you can copy), **CHECKLIST** (editable, ticks are saved),
 zoom / size, **MOVE LIVE**, **COPY LOG**, **PRESET 1-3** (saved layouts). Page 3 is system (settings, update check, clear data).
-Settings > "Assign what each pilot-display button does..." lets you put any action on any button of any page.
-Layout presets: arrange the tablet how you like (size, place, transparency, zoom, panels) and press "Save as preset 1/2/3".
+Settings > Pilot buttons lets you put any action on any button of any page.
+Layout presets: arrange the tablet how you like (size, place, transparency, zoom, panels) and press "Save current" under Settings > Bookmarks.
 
 ## Live corner view (no frame when minimized)
 Press the **LIVE button** at the top of the tablet (ATAK: a little "screen with a picture in its corner" icon beside the
 globe; pilot display: the **LIVE** key on the top row) - or tick it in Settings / the tray menu. From then on, when you
 minimize, the frame disappears and the live screen stays in the corner instead, as big as the whole tablet was, with no
 border. It is click-through, so the game keeps your mouse. It has its own size (default **30% of the monitor's width**, so a
-video is clearly readable; transparency = the minimized transparency) - see Settings > LIVE VIEW for size, corner
+video is clearly readable; transparency = the minimized transparency) - see Settings > Minimized for size, corner
 and "Move it by hand". A timer that ends flashes a banner on it. Press the toggle key to expand again; press LIVE again
 (or untick it) to go back to the little tablet.
 

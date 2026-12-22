@@ -31,7 +31,7 @@ namespace TacOverlay
     static class Updater
     {
         // Bump this every time you release a new exe (and rebuild).
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
 
         // Address of the update info file. Set this once the file is hosted (e.g. a raw GitHub URL).
         // Empty = update checking is switched off.
@@ -229,15 +229,16 @@ namespace TacOverlay
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.Manual;
                 f.MinimizeBox = false; f.MaximizeBox = false; f.TopMost = true; f.ShowInTaskbar = true;
-                f.BackColor = Color.FromArgb(24, 27, 22); f.ForeColor = Color.FromArgb(205, 215, 190);
-                f.Font = new Font("Segoe UI", 9.5f);
+                f.BackColor = Ui.Bg; f.ForeColor = Ui.Fg;
+                f.Font = new Font(Ui.Face, 10f);
+                Ui.DarkTitle(f);
                 f.ClientSize = new Size(460, 268);
                 f.Location = new Point(area.Left + (area.Width - f.Width) / 2, area.Top + (area.Height - f.Height) / 2);
 
                 Label title = new Label();
-                title.Text = required ? "UPDATE REQUIRED" : "UPDATE AVAILABLE";
-                title.Font = new Font("Consolas", 13f, FontStyle.Bold); title.ForeColor = Color.FromArgb(255, 160, 20);
-                title.AutoSize = true; title.Location = new Point(20, 18);
+                title.Text = required ? "Update required" : "A new version is ready";
+                title.Font = new Font(Ui.Face, 16f, FontStyle.Bold); title.ForeColor = required ? Ui.Amber : Ui.Fg;
+                title.AutoSize = true; title.Location = new Point(17, 14);
 
                 Label body = new Label();
                 body.Text = "Version " + target + " is out (you have " + Version + ")." +
@@ -246,15 +247,15 @@ namespace TacOverlay
                     "\r\n\r\nPress Update now: it downloads the update by itself and restarts the app.";
                 body.SetBounds(20, 52, 420, 112);
 
-                ProgressBar pb = new ProgressBar();
-                pb.SetBounds(20, 170, 420, 16); pb.Visible = false;
+                UiProgress pb = new UiProgress();
+                pb.SetBounds(20, 174, 420, 8); pb.Visible = false;
                 Label status = new Label();
                 status.SetBounds(20, 190, 420, 20); status.ForeColor = Color.FromArgb(150, 205, 90);
 
-                Button go = MakeButton("Update now", 20, 222, 130, Color.FromArgb(150, 205, 90));
-                Button manual = MakeButton("Download page", 165, 222, 130, Color.FromArgb(205, 215, 190));
+                Button go = MakeButton("Update now", 20, 222, 130, true);
+                Button manual = MakeButton("Download page", 165, 222, 130, false);
                 manual.Visible = false;
-                Button later = MakeButton(required ? "Quit" : "Later", 310, 222, 130, Color.FromArgb(205, 215, 190));
+                Button later = MakeButton(required ? "Quit" : "Later", 310, 222, 130, false);
                 f.Controls.AddRange(new Control[] { title, body, pb, status, go, manual, later });
 
                 WebClient wc = null;
@@ -321,11 +322,10 @@ namespace TacOverlay
             return restarting;
         }
 
-        static Button MakeButton(string text, int x, int y, int w, Color fore)
+        static Button MakeButton(string text, int x, int y, int w, bool primary)
         {
-            Button b = new Button();
-            b.Text = text; b.FlatStyle = FlatStyle.Flat; b.ForeColor = fore;
-            b.BackColor = Color.FromArgb(34, 38, 31); b.FlatAppearance.BorderColor = fore;
+            UiButton b = new UiButton();
+            b.Text = text; b.Primary = primary;
             b.SetBounds(x, y, w, 34);
             return b;
         }
@@ -419,15 +419,16 @@ namespace TacOverlay
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.Manual;   // centred on the given monitor, not wherever the mouse is
                 f.MinimizeBox = false; f.MaximizeBox = false; f.TopMost = true; f.ShowInTaskbar = true;
-                f.BackColor = Color.FromArgb(24, 27, 22); f.ForeColor = Color.FromArgb(205, 215, 190);
-                f.Font = new Font("Segoe UI", 9.5f);
+                f.BackColor = Ui.Bg; f.ForeColor = Ui.Fg;
+                f.Font = new Font(Ui.Face, 10f);
+                Ui.DarkTitle(f);
                 f.ClientSize = new Size(460, 260);
                 f.Location = new Point(area.Left + (area.Width - f.Width) / 2, area.Top + (area.Height - f.Height) / 2);
 
                 Label title = new Label();
-                title.Text = "UPDATE REQUIRED";
-                title.Font = new Font("Consolas", 13f, FontStyle.Bold); title.ForeColor = Color.FromArgb(255, 160, 20);
-                title.AutoSize = true; title.Location = new Point(20, 18);
+                title.Text = "Update required";
+                title.Font = new Font(Ui.Face, 16f, FontStyle.Bold); title.ForeColor = Ui.Amber;
+                title.AutoSize = true; title.Location = new Point(17, 14);
 
                 Label body = new Label();
                 body.Text = "This version (" + Version + ") is out of date.\r\nVersion " + i.Minimum + " or newer is needed to continue." +
@@ -435,17 +436,10 @@ namespace TacOverlay
                     "\r\n\r\nDownload the new version, replace the old files with it, and start the app again.";
                 body.SetBounds(20, 52, 420, 150);
 
-                Button dl = new Button();
-                dl.Text = "Download update"; dl.FlatStyle = FlatStyle.Flat; dl.ForeColor = Color.FromArgb(150, 205, 90);
-                dl.BackColor = Color.FromArgb(34, 38, 31); dl.FlatAppearance.BorderColor = Color.FromArgb(150, 205, 90);
-                dl.SetBounds(20, 212, 200, 34);
-                dl.Enabled = true;   // OpenDownload always lands on this project's release page
+                Button dl = MakeButton("Download update", 20, 212, 200, true);   // OpenDownload always lands on this project's release page
                 dl.Click += delegate { OpenDownload(i); f.Close(); };
 
-                Button quit = new Button();
-                quit.Text = "Quit"; quit.FlatStyle = FlatStyle.Flat; quit.ForeColor = Color.FromArgb(205, 215, 190);
-                quit.BackColor = Color.FromArgb(34, 38, 31); quit.FlatAppearance.BorderColor = Color.FromArgb(90, 100, 75);
-                quit.SetBounds(240, 212, 200, 34);
+                Button quit = MakeButton("Quit", 240, 212, 200, false);
                 quit.Click += delegate { f.Close(); };
 
                 f.Controls.AddRange(new Control[] { title, body, dl, quit });

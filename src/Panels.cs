@@ -35,8 +35,8 @@ namespace TacOverlay
         public event Action CloseClicked;
         public event Action EscPressed;
         readonly TextBox box = new TextBox();
-        readonly Button[] pg = new Button[4];
-        readonly Button copy = new Button(), clear = new Button(), close = new Button();
+        readonly UiButton[] pg = new UiButton[4];
+        readonly UiButton copy = new UiButton(), clear = new UiButton(), close = new UiButton(Ui.Icon.Close);
         readonly string[] txt = new string[4];
         int page;
         bool loading;
@@ -44,8 +44,7 @@ namespace TacOverlay
         Font uiFont, boxFont;
         string clearArmed;
 
-        static readonly Color Bg = Color.FromArgb(24, 27, 22), BtnBg = Color.FromArgb(40, 45, 36), Field = Color.FromArgb(14, 17, 12),
-            Fg = Color.FromArgb(205, 215, 190), Green = Color.FromArgb(150, 205, 90);
+        static readonly Color Field = Ui.Field, Fg = Ui.Fg;
 
         public static string Dir
         {
@@ -60,28 +59,27 @@ namespace TacOverlay
 
         public NotesPanel()
         {
-            BackColor = Bg;
             for (int i = 0; i < 4; i++)
             {
                 try { txt[i] = File.Exists(FileFor(i)) ? File.ReadAllText(FileFor(i)) : ""; } catch { txt[i] = ""; }
-                Button b = pg[i] = new Button(); b.Text = i == 3 ? "LOG" : (i + 1).ToString(); b.Tag = i;
+                UiButton b = pg[i] = new UiButton(); b.Text = i == 3 ? "Log" : (i + 1).ToString(); b.Tag = i;
                 b.Click += delegate (object s, EventArgs e) { SwitchPage((int)((Button)s).Tag); };
                 Controls.Add(b);
             }
-            copy.Text = "COPY"; clear.Text = "CLEAR"; close.Text = "✕";
+            copy.Text = "Copy"; clear.Text = "Clear"; close.Danger = true;
             copy.Click += delegate { try { if (box.Text.Length > 0) Clipboard.SetText(box.Text); } catch { } };
             clear.Click += delegate
             {
-                if (clearArmed == null) { clearArmed = "x"; clear.Text = "SURE?"; clear.ForeColor = Color.FromArgb(255, 150, 40); return; }
-                clearArmed = null; clear.Text = "CLEAR"; clear.ForeColor = Fg; box.Text = "";
+                if (clearArmed == null) { clearArmed = "x"; clear.Text = "Sure?"; clear.ForeColor = Ui.Amber; return; }
+                clearArmed = null; clear.Text = "Clear"; clear.ForeColor = Fg; box.Text = "";
             };
             close.Click += delegate { Save(); if (CloseClicked != null) CloseClicked(); };
             foreach (Button b in new Button[] { pg[0], pg[1], pg[2], pg[3], copy, clear, close })
             {
-                b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.UseVisualStyleBackColor = false;
-                b.BackColor = BtnBg; b.ForeColor = Fg; b.TabStop = false; b.Cursor = Cursors.Hand; b.Padding = Padding.Empty;
+                b.TabStop = false;
                 if (b.Parent == null) Controls.Add(b);
             }
+            Ui.DarkScroll(box);
             box.Multiline = true; box.AcceptsReturn = true; box.WordWrap = true; box.ScrollBars = ScrollBars.Vertical;
             box.BorderStyle = BorderStyle.None; box.BackColor = Field; box.ForeColor = Fg;
             box.KeyDown += delegate (object s, KeyEventArgs e)
@@ -95,7 +93,7 @@ namespace TacOverlay
                 txt[page] = box.Text;
                 saveTimer.Stop(); saveTimer.Start();
             };
-            box.LostFocus += delegate { clearArmed = null; clear.Text = "CLEAR"; clear.ForeColor = Fg; };
+            box.LostFocus += delegate { if (clear.Focused) return; clearArmed = null; clear.Text = "Clear"; clear.ForeColor = Fg; };
             Controls.Add(box);
             saveTimer = new System.Windows.Forms.Timer(); saveTimer.Interval = 800;
             saveTimer.Tick += delegate { saveTimer.Stop(); Save(); };
@@ -105,7 +103,7 @@ namespace TacOverlay
         void ShowPage()
         {
             loading = true; box.Text = txt[page]; loading = false;
-            for (int i = 0; i < 4; i++) { pg[i].ForeColor = i == page ? Green : Fg; pg[i].BackColor = i == page ? Color.FromArgb(52, 60, 42) : BtnBg; }
+            for (int i = 0; i < 4; i++) pg[i].Selected = i == page;
         }
 
         void SwitchPage(int i) { Save(); page = i; ShowPage(); box.Focus(); }
@@ -138,23 +136,24 @@ namespace TacOverlay
 
         public override void Relayout(int w, int h, double sc)
         {
-            int row = (int)Math.Max(24, Math.Min(44, Math.Round(10.5 * sc))), p = Math.Max(3, row / 7);
+            int row = (int)Math.Max(28, Math.Min(50, Math.Round(12.5 * sc))), p = Math.Max(4, row / 7);
             List<Control> uiCtl = new List<Control>();
             foreach (Control c in Controls) if (c is Button) uiCtl.Add(c);
-            FontUtil.Apply(ref uiFont, "Consolas", Math.Max(10f, row * 0.46f), FontStyle.Bold, uiCtl);
+            FontUtil.Apply(ref uiFont, Ui.Face, Math.Max(11f, row * 0.40f), FontStyle.Regular, uiCtl);
             FontUtil.Apply(ref boxFont, "Consolas", (float)Math.Max(12.0, Math.Round(6.6 * sc)), FontStyle.Regular, new Control[] { box });
 
             int bs = row - 2 * p, x = p;
             for (int i = 0; i < 4; i++)
             {
-                int pw0 = i == 3 ? TextRenderer.MeasureText("LOG", uiFont).Width + 14 : bs;
+                int pw0 = i == 3 ? TextRenderer.MeasureText("Log", uiFont).Width + 12 : bs;
                 pg[i].SetBounds(x, p, pw0, bs); x += pw0 + p;
             }
             close.SetBounds(w - p - bs, p, bs, bs);
-            int cw = TextRenderer.MeasureText("CLEAR", uiFont).Width + 14, pw = TextRenderer.MeasureText("COPY", uiFont).Width + 14;
+            int cw = TextRenderer.MeasureText("Sure?", uiFont).Width + 12, pw = TextRenderer.MeasureText("Copy", uiFont).Width + 12;
             clear.SetBounds(close.Left - p - cw, p, cw, bs);
             copy.SetBounds(clear.Left - p - pw, p, pw, bs);
-            box.SetBounds(p, row + p, Math.Max(20, w - 2 * p), Math.Max(20, h - row - 2 * p));
+            box.SetBounds(p * 2, row + p, Math.Max(20, w - 3 * p - 2), Math.Max(20, h - row - 3 * p));
+            Invalidate();
         }
     }
 
@@ -548,7 +547,7 @@ namespace TacOverlay
             infoRect = RectangleF.Empty;
             Rectangle s = HoleRect;
             float fpx = (float)Math.Max(9.0, 8.6 * sc);
-            using (Font f = new Font("Consolas", fpx, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (Font f = new Font(Ui.Face, fpx * 1.08f, FontStyle.Bold, GraphicsUnit.Pixel))
             using (StringFormat sf = new StringFormat())
             {
                 sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
@@ -571,8 +570,8 @@ namespace TacOverlay
                         bool hot = hoverKey == "SK:" + k.Id;
                         using (GraphicsPath gp = RoundRectF(box, th * 0.28f))
                         {
-                            using (Brush bb = new SolidBrush(Color.FromArgb(hot ? 215 : 165, 8, 10, 8))) g.FillPath(bb, gp);
-                            using (Pen pn = new Pen(hot ? Color.FromArgb(150, 205, 90) : Color.FromArgb(60, 70, 55), 1f)) g.DrawPath(pn, gp);
+                            using (Brush bb = new SolidBrush(hot ? Color.FromArgb(235, 40, 56, 26) : Color.FromArgb(190, 11, 14, 9))) g.FillPath(bb, gp);
+                            using (Pen pn = new Pen(hot ? Ui.Green : Color.FromArgb(90, 150, 165, 130), 1f)) g.DrawPath(pn, gp);
                         }
                         using (Brush tb = new SolidBrush(StateColor(st))) g.DrawString(text, f, tb, box.X + pad, box.Y + (th - sz.Height) / 2f);
                     }
@@ -580,23 +579,30 @@ namespace TacOverlay
                 if (cfg.ShowPanel)
                 {
                     List<KeyValuePair<string, int>> lines = PanelLines();
-                    float lh = fpx * 1.35f, wmax = 0f;
+                    float lh = fpx * 1.5f, wmax = 0f;
                     foreach (KeyValuePair<string, int> l in lines) wmax = Math.Max(wmax, g.MeasureString(l.Key, f).Width);
-                    float pad = (float)(4 * sc);
+                    wmax = (float)Math.Ceiling(wmax / 6f) * 6f;   // (digits differ a little in width: don't let the box twitch every second)
+                    float pad = (float)(5 * sc);
                     float bw = wmax + 2 * pad, bh = lines.Count * lh + pad;
                     float right = (float)((s.Right - 6) * sc), top = (float)((s.Y + (IsPilot && cfg.ShowLabels ? 24 : 6)) * sc);
                     if (notesLeftInFrame > 0f) right = Math.Min(right, notesLeftInFrame - (float)(6 * sc));   // sit left of the notes pad
                     if (infoMinTop > 0f) top = Math.Max(top, infoMinTop);                                       // and below the address bar
                     RectangleF box = new RectangleF(right - bw, top, bw, bh);
                     infoRect = box;
-                    using (GraphicsPath gp = RoundRectF(box, (float)(4 * sc)))
+                    using (GraphicsPath gp = RoundRectF(box, Math.Min(bh / 2f, (float)(6 * sc))))
                     {
-                        using (Brush bb = new SolidBrush(Color.FromArgb(150, 8, 10, 8))) g.FillPath(bb, gp);
-                        using (Pen pn = new Pen(Color.FromArgb(70, 80, 62), 1f)) g.DrawPath(pn, gp);
+                        using (LinearGradientBrush bb = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(205, 22, 27, 18), Color.FromArgb(205, 9, 11, 7), 90f)) g.FillPath(bb, gp);
+                        using (Pen pn = new Pen(Color.FromArgb(95, 162, 222, 92), 1f)) g.DrawPath(pn, gp);
                     }
                     for (int i = 0; i < lines.Count; i++)
-                        using (Brush tb = new SolidBrush(StateColor(lines[i].Value)))
-                            g.DrawString(lines[i].Key, f, tb, box.X + pad, box.Y + pad / 2f + i * lh);
+                    {   // the name dim, the time bright
+                        string line = lines[i].Key; int cut = line.IndexOf(' ');
+                        string name = cut > 0 ? line.Substring(0, cut) : "", val = cut > 0 ? line.Substring(cut + 1) : line;
+                        float ty = box.Y + pad / 2f + i * lh + (lh - fpx * 1.3f) / 2f;
+                        using (Brush nb = new SolidBrush(Ui.Dim)) g.DrawString(name, f, nb, box.X + pad, ty);
+                        using (StringFormat far = new StringFormat()) using (Brush tb = new SolidBrush(StateColor(lines[i].Value)))
+                        { far.Alignment = StringAlignment.Far; g.DrawString(val, f, tb, box.Right - pad * 0.7f, ty, far); }
+                    }
                 }
             }
         }
@@ -606,59 +612,6 @@ namespace TacOverlay
         PointF TimerBtnCenter(int w) { double sc = w / (double)ImgW; return new PointF((float)((DeviceArt.Cur.Gear.X - 93) * sc), (float)(DeviceArt.Cur.Gear.Y * sc)); }
         PointF NotesBtnCenter(int w) { double sc = w / (double)ImgW; return new PointF((float)((DeviceArt.Cur.Gear.X - 124) * sc), (float)(DeviceArt.Cur.Gear.Y * sc)); }
         PointF GameBtnCenter(int w) { double sc = w / (double)ImgW; return new PointF((float)((DeviceArt.Cur.Gear.X - 155) * sc), (float)(DeviceArt.Cur.Gear.Y * sc)); }
-
-        void DrawAtakButtons(Graphics g, int w, float gr)
-        {
-            if (IsPilot) return;
-            PointF tc = TimerBtnCenter(w), nc = NotesBtnCenter(w), lc = LiveBtnCenter(w), gc = GameBtnCenter(w);
-            bool tHot = hoverKey == "TIMERMENU", nHot = hoverKey == "NOTES" || notesVisible, lHot = hoverKey == "LIVE" || cfg.LiveMini, gHot = hoverKey == "GAME" || gameVisible;
-            bool anyRun = AnyAlert; foreach (Tmr t in tmrs) if (t.Running) anyRun = true; if (stwRunning || msnRunning) anyRun = true;
-            foreach (int which in new int[] { 0, 1, 2, 3 })
-            {
-                PointF c = which == 0 ? tc : (which == 1 ? nc : (which == 2 ? lc : gc));
-                bool lit = which == 0 ? (tHot || anyRun) : (which == 1 ? nHot : (which == 2 ? lHot : gHot));
-                Color col = lit ? Color.FromArgb(150, 205, 90) : Color.FromArgb(205, 212, 192);
-                if (which == 0 && AnyAlert) col = StateColor(3);
-                using (Brush back = new SolidBrush(Color.FromArgb(30, 32, 26)))
-                using (Pen ring = new Pen(lit ? col : Color.FromArgb(110, 120, 95), Math.Max(1f, gr / 10f)))
-                {
-                    g.FillEllipse(back, c.X - gr, c.Y - gr, gr * 2, gr * 2);
-                    g.DrawEllipse(ring, c.X - gr, c.Y - gr, gr * 2, gr * 2);
-                }
-                using (Pen p = new Pen(col, Math.Max(1f, gr / 9f)))
-                {
-                    float r = gr * 0.55f;
-                    if (which == 0)
-                    {   // stopwatch: ring, hand, little crown
-                        g.DrawEllipse(p, c.X - r, c.Y - r + gr * 0.08f, r * 2, r * 2);
-                        g.DrawLine(p, c.X, c.Y + gr * 0.08f, c.X + r * 0.55f, c.Y - r * 0.35f);
-                        g.DrawLine(p, c.X - r * 0.28f, c.Y - r - gr * 0.12f, c.X + r * 0.28f, c.Y - r - gr * 0.12f);
-                    }
-                    else if (which == 1)
-                    {   // notes: a page with lines
-                        g.DrawRectangle(p, c.X - r * 0.75f, c.Y - r, r * 1.5f, r * 2f);
-                        for (int i = 0; i < 3; i++) g.DrawLine(p, c.X - r * 0.45f, c.Y - r * 0.45f + i * r * 0.5f, c.X + r * 0.45f, c.Y - r * 0.45f + i * r * 0.5f);
-                    }
-                    else if (which == 2)
-                    {   // live corner view: a screen with a small picture-in-picture window in its corner
-                        g.DrawRectangle(p, c.X - r * 1.0f, c.Y - r * 0.72f, r * 2f, r * 1.44f);
-                        using (Brush fb = new SolidBrush(col)) g.FillRectangle(fb, c.X + r * 0.1f, c.Y + r * 0.02f, r * 0.7f, r * 0.5f);
-                    }
-                    else
-                    {   // game: a controller with a cross pad on the left and two buttons on the right
-                        float bw = r * 1.05f, bh = r * 0.72f, dot = Math.Max(1.4f, r * 0.15f);
-                        g.DrawRectangle(p, c.X - bw, c.Y - bh, bw * 2f, bh * 2f);
-                        g.DrawLine(p, c.X - bw * 0.72f, c.Y, c.X - bw * 0.26f, c.Y);
-                        g.DrawLine(p, c.X - bw * 0.49f, c.Y - bh * 0.38f, c.X - bw * 0.49f, c.Y + bh * 0.38f);
-                        using (Brush fb = new SolidBrush(col))
-                        {
-                            g.FillEllipse(fb, c.X + bw * 0.28f - dot, c.Y - bh * 0.22f - dot, dot * 2f, dot * 2f);
-                            g.FillEllipse(fb, c.X + bw * 0.58f - dot, c.Y + bh * 0.2f - dot, dot * 2f, dot * 2f);
-                        }
-                    }
-                }
-            }
-        }
 
         // ---------- clicks ----------
         // Which button / label / switch is under this point of the frame window? (null = none)

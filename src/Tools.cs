@@ -15,7 +15,34 @@ namespace TacOverlay
     // Anything that slides in beside the page (notes pad, tools).
     abstract class SidePanel : Panel
     {
+        protected SidePanel() { BackColor = Ui.Bg; DoubleBuffered = true; }
         public abstract void Relayout(int w, int h, double sc);
+
+        // a bright edge on the left, and a rounded well behind every text field
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            foreach (Control c in Controls)
+            {
+                if (!c.Visible || !(c is TextBox || c is CheckedListBox)) continue;
+                RectangleF r = RectangleF.Inflate(c.Bounds, 4f, 3f);
+                using (GraphicsPath p = Ui.Round(r, 6f))
+                {
+                    using (Brush b = new SolidBrush(c.BackColor)) g.FillPath(b, p);
+                    using (Pen pn = new Pen(c.Focused ? Color.FromArgb(170, Ui.Green) : Ui.Line, 1f)) g.DrawPath(pn, p);
+                }
+            }
+            using (LinearGradientBrush b = new LinearGradientBrush(new Rectangle(0, 0, 2, Math.Max(1, Height)), Ui.Green, Color.FromArgb(0, Ui.Green), 90f)) g.FillRectangle(b, 0, 0, 2, Height);
+        }
+
+        protected override void OnControlAdded(ControlEventArgs e)
+        {
+            base.OnControlAdded(e);
+            if (!(e.Control is TextBox || e.Control is CheckedListBox)) return;
+            e.Control.GotFocus += delegate { Invalidate(); }; e.Control.LostFocus += delegate { Invalidate(); };
+            e.Control.VisibleChanged += delegate { Invalidate(); };
+        }
     }
 
     static class FontUtil
@@ -36,8 +63,8 @@ namespace TacOverlay
     {
         public event Action CloseClicked;
         public event Action EscPressed;
-        readonly Button[] tabs = new Button[3];
-        readonly Button close = new Button();
+        readonly UiButton[] tabs = new UiButton[3];
+        readonly UiButton close = new UiButton(Ui.Icon.Close);
         int tab;
         string clearArmed;
         Font uiFont, boxFont;
@@ -46,44 +73,42 @@ namespace TacOverlay
         // tab 0: bearing / distance
         readonly Label lFrom = new Label(), lTo = new Label(), lHelp = new Label();
         readonly TextBox tFrom = new TextBox(), tTo = new TextBox(), tRes = new TextBox();
-        readonly Button bCopyRes = new Button();
+        readonly UiButton bCopyRes = new UiButton();
 
         // tab 1: 9-line
         static readonly string[] NineLabels = new string[] { "1 IP / BP", "2 HEADING", "3 DISTANCE", "4 TGT ELEV", "5 TGT DESC", "6 TGT LOC", "7 MARK", "8 FRIENDLIES", "9 EGRESS", "REMARKS" };
         readonly Label[] nl = new Label[10];
         readonly TextBox[] nt = new TextBox[10];
-        readonly Button bCopyNine = new Button(), bClearNine = new Button();
+        readonly UiButton bCopyNine = new UiButton(), bClearNine = new UiButton();
 
         // tab 2: checklist
         readonly CheckedListBox chk = new CheckedListBox();
         readonly TextBox edit = new TextBox();
-        readonly Button bEdit = new Button(), bReset = new Button();
+        readonly UiButton bEdit = new UiButton(), bReset = new UiButton();
         bool editing, loadingChk;
 
-        static readonly Color Bg = Color.FromArgb(24, 27, 22), BtnBg = Color.FromArgb(40, 45, 36), Field = Color.FromArgb(14, 17, 12),
-            Fg = Color.FromArgb(205, 215, 190), Green = Color.FromArgb(150, 205, 90), Dim = Color.FromArgb(130, 140, 115);
+        static readonly Color Field = Ui.Field, Fg = Ui.Fg, Green = Ui.Green, Dim = Ui.Dim;
 
         static string FileFor(string name) { return Path.Combine(NotesPanel.Dir, name); }
 
         public ToolsPanel()
         {
-            BackColor = Bg;
-            string[] names = new string[] { "BRG/DIST", "9-LINE", "CHECKLIST" };
+            string[] names = new string[] { "Bearing", "9-line", "Checklist" };
             for (int i = 0; i < 3; i++)
             {
-                Button b = tabs[i] = new Button(); b.Text = names[i]; b.Tag = i;
+                UiButton b = tabs[i] = new UiButton(); b.Text = names[i]; b.Tag = i;
                 b.Click += delegate (object s, EventArgs e) { SelectTab((int)((Button)s).Tag); };
                 Controls.Add(b);
             }
-            close.Text = "✕"; close.Click += delegate { SaveAll(); if (CloseClicked != null) CloseClicked(); };
+            close.Danger = true; close.Click += delegate { SaveAll(); if (CloseClicked != null) CloseClicked(); };
             Controls.Add(close);
 
             // --- bearing / distance ---
             tFrom.Name = "brgFrom"; tTo.Name = "brgTo"; tRes.Name = "brgRes";
-            lFrom.Text = "FROM GRID"; lTo.Text = "TO GRID";
+            lFrom.Text = "From grid"; lTo.Text = "To grid";
             lHelp.Text = "Type grids like 123456 or 123 456 (digits are split in half). 6 digits = 100 m squares, 8 = 10 m.";
             tRes.Multiline = true; tRes.ReadOnly = true; tRes.ScrollBars = ScrollBars.None;
-            bCopyRes.Text = "COPY";
+            bCopyRes.Text = "Copy";
             bCopyRes.Click += delegate { try { if (tRes.Text.Length > 0) Clipboard.SetText(tRes.Text.Replace("\r\n", "  |  ")); } catch { } };
             tFrom.TextChanged += delegate { Compute(); }; tTo.TextChanged += delegate { Compute(); };
             Controls.AddRange(new Control[] { lFrom, lTo, lHelp, tFrom, tTo, tRes, bCopyRes });
@@ -98,12 +123,12 @@ namespace TacOverlay
                 nt[i].TextChanged += delegate { if (saveTimer != null) { saveTimer.Stop(); saveTimer.Start(); } };
                 Controls.Add(nl[i]); Controls.Add(nt[i]);
             }
-            bCopyNine.Text = "COPY 9-LINE"; bClearNine.Text = "CLEAR";
+            bCopyNine.Text = "Copy 9-line"; bClearNine.Text = "Clear";
             bCopyNine.Click += delegate { try { Clipboard.SetText(NineLineText()); } catch { } };
             bClearNine.Click += delegate
             {
-                if (clearArmed == null) { clearArmed = "x"; bClearNine.Text = "SURE?"; bClearNine.ForeColor = Color.FromArgb(255, 150, 40); return; }
-                clearArmed = null; bClearNine.Text = "CLEAR"; bClearNine.ForeColor = Fg;
+                if (clearArmed == null) { clearArmed = "x"; bClearNine.Text = "Sure?"; bClearNine.ForeColor = Ui.Amber; return; }
+                clearArmed = null; bClearNine.Text = "Clear"; bClearNine.ForeColor = Fg;
                 foreach (TextBox t in nt) t.Text = "";
             };
             Controls.AddRange(new Control[] { bCopyNine, bClearNine });
@@ -112,7 +137,7 @@ namespace TacOverlay
             chk.Name = "chkList";
             chk.CheckOnClick = true; chk.BorderStyle = BorderStyle.None; chk.IntegralHeight = false;
             edit.Multiline = true; edit.AcceptsReturn = true; edit.ScrollBars = ScrollBars.Vertical; edit.BorderStyle = BorderStyle.None; edit.Visible = false;
-            bEdit.Text = "EDIT LIST"; bReset.Text = "UNTICK ALL";
+            bEdit.Text = "Edit list"; bReset.Text = "Untick all";
             bEdit.Click += delegate { ToggleEdit(); };
             bReset.Click += delegate { loadingChk = true; for (int i = 0; i < chk.Items.Count; i++) chk.SetItemChecked(i, false); loadingChk = false; SaveChecks(); };
             chk.ItemCheck += delegate (object s, ItemCheckEventArgs e) { if (!loadingChk) BeginInvoke((MethodInvoker)delegate { SaveChecks(); }); };
@@ -121,16 +146,11 @@ namespace TacOverlay
 
             foreach (Control c in Controls)
             {
-                Button b = c as Button;
-                if (b != null)
-                {
-                    b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.UseVisualStyleBackColor = false;
-                    b.BackColor = BtnBg; b.ForeColor = Fg; b.TabStop = false; b.Cursor = Cursors.Hand; b.Padding = Padding.Empty;
-                }
-                else if (c is TextBox) { TextBox t = (TextBox)c; t.BorderStyle = BorderStyle.FixedSingle; t.BackColor = Field; t.ForeColor = Fg; }
+                if (c is Button) c.TabStop = false;
+                else if (c is TextBox) { TextBox t = (TextBox)c; t.BorderStyle = BorderStyle.None; t.BackColor = Field; t.ForeColor = Fg; }
                 else if (c is Label) { c.ForeColor = Dim; }
             }
-            tRes.ForeColor = Green; edit.BorderStyle = BorderStyle.FixedSingle;
+            tRes.ForeColor = Green; Ui.DarkScroll(edit); Ui.DarkScroll(chk);
             chk.BackColor = Field; chk.ForeColor = Fg;
             foreach (Control c in new Control[] { tFrom, tTo, tRes }) c.KeyDown += NavKeys;
             foreach (TextBox t in nt) t.KeyDown += NavKeys;
@@ -151,8 +171,8 @@ namespace TacOverlay
 
         public void SelectTab(int i)
         {
-            tab = i; clearArmed = null; bClearNine.Text = "CLEAR"; bClearNine.ForeColor = Fg;
-            for (int k = 0; k < 3; k++) { tabs[k].ForeColor = k == i ? Green : Fg; tabs[k].BackColor = k == i ? Color.FromArgb(52, 60, 42) : BtnBg; }
+            tab = i; clearArmed = null; bClearNine.Text = "Clear"; bClearNine.ForeColor = Fg;
+            for (int k = 0; k < 3; k++) tabs[k].Selected = k == i;
             foreach (Control c in new Control[] { lFrom, lTo, lHelp, tFrom, tTo, tRes, bCopyRes }) c.Visible = i == 0;
             for (int k = 0; k < 10; k++) { nl[k].Visible = i == 1; nt[k].Visible = i == 1; }
             bCopyNine.Visible = i == 1; bClearNine.Visible = i == 1;
@@ -236,13 +256,13 @@ namespace TacOverlay
             {
                 StringBuilder sb = new StringBuilder();
                 foreach (object o in chk.Items) sb.Append(o.ToString()).Append("\r\n");
-                edit.Text = sb.ToString(); editing = true; bEdit.Text = "SAVE LIST";
+                edit.Text = sb.ToString(); editing = true; bEdit.Text = "Save list";
                 chk.Visible = false; edit.Visible = true; edit.Focus();
             }
             else
             {
                 try { Directory.CreateDirectory(NotesPanel.Dir); File.WriteAllText(FileFor("checklist.txt"), edit.Text); File.WriteAllText(FileFor("checklist_state.txt"), ""); } catch { }
-                editing = false; bEdit.Text = "EDIT LIST";
+                editing = false; bEdit.Text = "Edit list";
                 LoadChecklist();
                 edit.Visible = false; chk.Visible = true;
             }
@@ -262,10 +282,10 @@ namespace TacOverlay
 
         public override void Relayout(int w, int h, double sc)
         {
-            int row = (int)Math.Max(24, Math.Min(44, Math.Round(10.5 * sc))), p = Math.Max(3, row / 7);
+            int row = (int)Math.Max(28, Math.Min(50, Math.Round(12.5 * sc))), p = Math.Max(4, row / 7);
             List<Control> uiCtl = new List<Control>(), boxCtl = new List<Control>();
             foreach (Control c in Controls) { if (c is Button || c is Label) uiCtl.Add(c); else if (c is TextBox || c is CheckedListBox) boxCtl.Add(c); }
-            FontUtil.Apply(ref uiFont, "Consolas", Math.Max(10f, row * 0.44f), FontStyle.Bold, uiCtl);
+            FontUtil.Apply(ref uiFont, Ui.Face, Math.Max(11f, row * 0.40f), FontStyle.Regular, uiCtl);
             FontUtil.Apply(ref boxFont, "Consolas", (float)Math.Max(12.0, Math.Round(6.6 * sc)), FontStyle.Regular, boxCtl);
 
             int bs = row - 2 * p, x = p;
@@ -275,14 +295,14 @@ namespace TacOverlay
                 tabs[i].SetBounds(x, p, tw, bs); x += tw + p;
             }
             close.SetBounds(w - p - bs, p, bs, bs);
-            int top = row + p, cw = Math.Max(40, w - 2 * p);
+            int top = row + p * 2, cw = Math.Max(40, w - 2 * p - 12); p += 6;   // (fields sit inside a rounded well, so keep them off the edges)
             int fh = (int)Math.Max(22, Math.Round(boxFont.Size * 1.9));   // height of one text box
 
             // bearing / distance
             lFrom.SetBounds(p, top, cw, (int)(uiFont.Size * 1.5)); tFrom.SetBounds(p, lFrom.Bottom + 2, cw, fh);
             lTo.SetBounds(p, tFrom.Bottom + p * 2, cw, (int)(uiFont.Size * 1.5)); tTo.SetBounds(p, lTo.Bottom + 2, cw, fh);
             tRes.SetBounds(p, tTo.Bottom + p * 2, cw, (int)(boxFont.Size * 4.9));
-            bCopyRes.SetBounds(p, tRes.Bottom + p, TextRenderer.MeasureText("COPY", uiFont).Width + 16, bs);
+            bCopyRes.SetBounds(p, tRes.Bottom + p, TextRenderer.MeasureText("Copy", uiFont).Width + 16, bs);
             lHelp.SetBounds(p, bCopyRes.Bottom + p * 2, cw, Math.Max(20, h - bCopyRes.Bottom - p * 3));
 
             // 9-line: label on the left, box on the right
@@ -294,66 +314,16 @@ namespace TacOverlay
                 nt[i].SetBounds(p + lw, y, cw - lw, fh);
             }
             int by = top + 10 * rh + p;
-            bCopyNine.SetBounds(p, by, TextRenderer.MeasureText("COPY 9-LINE", uiFont).Width + 16, bs);
-            bClearNine.SetBounds(bCopyNine.Right + p, by, TextRenderer.MeasureText("SURE?", uiFont).Width + 16, bs);
+            bCopyNine.SetBounds(p, by, TextRenderer.MeasureText("Copy 9-line", uiFont).Width + 16, bs);
+            bClearNine.SetBounds(bCopyNine.Right + p, by, TextRenderer.MeasureText("Sure?", uiFont).Width + 16, bs);
 
             // checklist
             int cb = h - bs - p * 2;
             chk.SetBounds(p, top, cw, Math.Max(30, cb - top));
             edit.SetBounds(p, top, cw, Math.Max(30, cb - top));
-            bEdit.SetBounds(p, cb + p, TextRenderer.MeasureText("SAVE LIST", uiFont).Width + 16, bs);
-            bReset.SetBounds(bEdit.Right + p, cb + p, TextRenderer.MeasureText("UNTICK ALL", uiFont).Width + 16, bs);
+            bEdit.SetBounds(p, cb + p, TextRenderer.MeasureText("Save list", uiFont).Width + 16, bs);
+            bReset.SetBounds(bEdit.Right + p, cb + p, TextRenderer.MeasureText("Untick all", uiFont).Width + 16, bs);
             chk.ItemHeight = (int)Math.Max(18, Math.Round(boxFont.Size * 1.7));
-        }
-    }
-
-    // A small square button with a drawn icon (crisp at any size, no font symbols).
-    class IconButton : Control
-    {
-        public enum Kind { Restart, Close }
-        readonly Kind kind;
-        bool hot, down;
-
-        public IconButton(Kind k)
-        {
-            kind = k;
-            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
-            SetStyle(ControlStyles.Selectable, false);
-            TabStop = false; Cursor = Cursors.Hand;
-        }
-
-        public void PerformClick() { OnClick(EventArgs.Empty); }
-        protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : BackColor);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color back = down ? Color.FromArgb(72, 84, 56) : !hot ? Color.FromArgb(40, 45, 36) : kind == Kind.Close ? Color.FromArgb(128, 52, 38) : Color.FromArgb(62, 72, 48);
-            float rad = Math.Max(3f, Width / 4f), w = Width - 1, h = Height - 1;
-            using (GraphicsPath p = new GraphicsPath())
-            {
-                p.AddArc(0, 0, rad, rad, 180, 90); p.AddArc(w - rad, 0, rad, rad, 270, 90); p.AddArc(w - rad, h - rad, rad, rad, 0, 90); p.AddArc(0, h - rad, rad, rad, 90, 90);
-                p.CloseFigure();
-                using (Brush b = new SolidBrush(back)) g.FillPath(b, p);
-            }
-            float cx = Width / 2f, cy = Height / 2f, s = Math.Min(Width, Height) * 0.21f;
-            Color ink = Color.FromArgb(220, 228, 205);
-            using (Pen pen = new Pen(ink, Math.Max(1.5f, Width / 11f)))
-            {
-                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                if (kind == Kind.Close) { g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s); g.DrawLine(pen, cx - s, cy + s, cx + s, cy - s); return; }
-                float r = s * 1.2f;
-                g.DrawArc(pen, cx - r, cy - r, r * 2, r * 2, -40, 285);
-                double a = 245 * Math.PI / 180;   // where the arc ends: the arrow head goes there, pointing on round the circle
-                float ex = cx + (float)(r * Math.Cos(a)), ey = cy + (float)(r * Math.Sin(a)), tx = (float)-Math.Sin(a), ty = (float)Math.Cos(a), n = s * 0.75f;
-                using (Brush b = new SolidBrush(ink))
-                    g.FillPolygon(b, new PointF[] { new PointF(ex + tx * n * 1.3f, ey + ty * n * 1.3f), new PointF(ex + (float)Math.Cos(a) * n, ey + (float)Math.Sin(a) * n), new PointF(ex - (float)Math.Cos(a) * n, ey - (float)Math.Sin(a) * n) });
-            }
         }
     }
 
@@ -363,19 +333,19 @@ namespace TacOverlay
         public event Action CloseClicked;
         public event Action ReloadClicked;
         readonly Label title = new Label();
-        readonly IconButton reload = new IconButton(IconButton.Kind.Restart), close = new IconButton(IconButton.Kind.Close);
+        readonly UiButton reload = new UiButton(Ui.Icon.Reload), close = new UiButton(Ui.Icon.Close);
         readonly ToolTip tips = new ToolTip();
         Font uiFont;
         Rectangle viewArea = new Rectangle(0, 0, 10, 10);
         public Rectangle ViewArea { get { return viewArea; } }     // where the game's page view goes (in this panel's own coordinates)
-        public void ClickClose() { close.PerformClick(); }          // (the self-test presses the button this way)
+        public void ClickClose() { InvokeOnClick(close, EventArgs.Empty); }          // (the self-test presses the button this way)
 
         public GamePanel()
         {
-            BackColor = Color.FromArgb(24, 27, 22);
-            title.Text = "RUN AWAY FROM NIVE"; title.ForeColor = Color.FromArgb(155, 212, 90); title.TextAlign = ContentAlignment.MiddleLeft; title.AutoEllipsis = true;
+            title.Text = "Run Away From Nive"; title.ForeColor = Ui.Green; title.TextAlign = ContentAlignment.MiddleLeft; title.AutoEllipsis = true;
             reload.Click += delegate { if (ReloadClicked != null) ReloadClicked(); };
             close.Click += delegate { if (CloseClicked != null) CloseClicked(); };
+            reload.TabStop = false; close.TabStop = false; close.Danger = true;
             tips.SetToolTip(reload, "Restart the game"); tips.SetToolTip(close, "Close the game");
             Controls.AddRange(new Control[] { title, reload, close });
         }
@@ -383,7 +353,7 @@ namespace TacOverlay
         public override void Relayout(int w, int h, double sc)
         {
             int row = (int)Math.Max(26, Math.Min(46, Math.Round(11.5 * sc))), p = Math.Max(3, row / 8);
-            FontUtil.Apply(ref uiFont, "Consolas", Math.Max(10f, row * 0.42f), FontStyle.Bold, new Control[] { title });
+            FontUtil.Apply(ref uiFont, Ui.Face, Math.Max(11f, row * 0.42f), FontStyle.Bold, new Control[] { title });
             int bs = row - 2 * p;
             close.SetBounds(w - p - bs, p, bs, bs);
             reload.SetBounds(close.Left - p - bs, p, bs, bs);
@@ -1164,6 +1134,38 @@ cv.focus();
         // exactly three things: its volume, whether it is muted, and a new best score.
         void SecureGameView(CoreWebView2 wv)
         {
+            LockDown(webEnv, wv, delegate { bool ok = gameInternalNav; gameInternalNav = false; return ok; });
+            wv.WebMessageReceived += delegate (object s, CoreWebView2WebMessageReceivedEventArgs e)
+            {
+                if (!IsOwnPage(e.Source)) return;
+                string m = null;
+                try { m = e.TryGetWebMessageAsString(); } catch { }
+                GameMessage(m);
+            };
+            wv.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e) { if (e.IsSuccess && gameLoaded) PrepareGamePage(); };
+            wv.ProcessFailed += delegate (object s, CoreWebView2ProcessFailedEventArgs e)
+            {
+                AppLog.Write("game view problem: " + e.ProcessFailedKind);
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (!gameVisible) return;
+                    ShowGame(false);
+                    HotkeyNote("The game stopped - open it again");
+                });
+            };
+        }
+
+        // Only a page this program loaded from itself has no web address.
+        public static bool IsOwnPage(string source)
+        {
+            string s = source ?? "";
+            return s.StartsWith("about:", StringComparison.OrdinalIgnoreCase) || s.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // For pages that are part of the program (the game, the settings): they can show themselves and nothing else.
+        // ownLoad says whether the navigation that is starting is one this program just asked for.
+        public static void LockDown(CoreWebView2Environment env, CoreWebView2 wv, Func<bool> ownLoad)
+        {
             CoreWebView2Settings st = wv.Settings;
             st.AreDevToolsEnabled = false;
             st.IsStatusBarEnabled = false;
@@ -1176,22 +1178,12 @@ cv.focus();
             st.AreDefaultScriptDialogsEnabled = false;
             st.AreBrowserAcceleratorKeysEnabled = false;
             st.IsBuiltInErrorPageEnabled = false;
-
-            wv.WebMessageReceived += delegate (object s, CoreWebView2WebMessageReceivedEventArgs e)
-            {
-                string src = e.Source ?? "";
-                if (!src.StartsWith("about:", StringComparison.OrdinalIgnoreCase) && !src.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
-                string m = null;
-                try { m = e.TryGetWebMessageAsString(); } catch { }
-                GameMessage(m);
-            };
             wv.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
             {
                 if (e.Uri.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)) return;
-                if (e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && gameInternalNav) { gameInternalNav = false; return; }
+                if (e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && ownLoad()) return;
                 e.Cancel = true;
             };
-            wv.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e) { if (e.IsSuccess && gameLoaded) PrepareGamePage(); };
             wv.FrameNavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e) { if (!e.Uri.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
             wv.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
             wv.LaunchingExternalUriScheme += delegate (object s, CoreWebView2LaunchingExternalUriSchemeEventArgs e) { e.Cancel = true; };
@@ -1200,17 +1192,7 @@ cv.focus();
             wv.AddWebResourceRequestedFilter("http*", CoreWebView2WebResourceContext.All);
             wv.WebResourceRequested += delegate (object s, CoreWebView2WebResourceRequestedEventArgs e)
             {
-                e.Response = webEnv.CreateWebResourceResponse(null, 403, "Blocked", "Content-Type: text/plain");
-            };
-            wv.ProcessFailed += delegate (object s, CoreWebView2ProcessFailedEventArgs e)
-            {
-                AppLog.Write("game view problem: " + e.ProcessFailedKind);
-                BeginInvoke((MethodInvoker)delegate
-                {
-                    if (!gameVisible) return;
-                    ShowGame(false);
-                    HotkeyNote("The game stopped - open it again");
-                });
+                e.Response = env.CreateWebResourceResponse(null, 403, "Blocked", "Content-Type: text/plain");
             };
         }
 
@@ -1664,7 +1646,7 @@ cv.focus();
                 dlg.Title = "Export your Tac Map Overlay settings";
                 dlg.Filter = "Settings file (*.ini)|*.ini"; dlg.FileName = "TacOverlay-settings.ini";
                 if (dlg.ShowDialog(parent) != DialogResult.OK) return;
-                try { SaveState(); File.Copy(cfgPath, dlg.FileName, true); HotkeyNote("Settings exported"); }
+                try { SaveState(); FlushState(); File.Copy(cfgPath, dlg.FileName, true); HotkeyNote("Settings exported"); }
                 catch (Exception ex) { MessageBox.Show(parent, "Couldn't export: " + ex.Message, "Tac Map Overlay"); }
             }
         }

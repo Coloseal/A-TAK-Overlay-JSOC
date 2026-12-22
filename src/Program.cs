@@ -17,6 +17,9 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
+// Windows' own DLLs are only ever taken from System32, never from the folder the program happens to sit in (Downloads ...).
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace TacOverlay
 {
     static class Native
@@ -79,8 +82,7 @@ namespace TacOverlay
         [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
         [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER bmi, uint usage, out IntPtr bits, IntPtr section, uint offset);
-        [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
-        [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint ms);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool SetDllDirectory(string path);
         [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
         public const uint GW_HWNDPREV = 3;
 
@@ -332,21 +334,40 @@ namespace TacOverlay
             for (int pg = 0; pg < 3; pg++) sb.AppendLine("Page" + (pg + 1) + "=" + string.Join(",", Pages[pg]));
             for (int bm = 0; bm < 6; bm++) if (Bookmarks[bm].Length > 0) sb.AppendLine("Bookmark" + (bm + 1) + "=" + Bookmarks[bm]);
             for (int pr = 0; pr < 3; pr++) if (Presets[pr].Length > 0) sb.AppendLine("Preset" + (pr + 1) + "=" + Presets[pr]);
-            File.WriteAllText(path, sb.ToString());
+            WriteSafely(path, sb.ToString());
+        }
+
+        // Write to a second file and swap it in, so a crash or power cut half-way can never leave a broken settings file.
+        static void WriteSafely(string path, string text)
+        {
+            string tmp = path + ".new";
+            try
+            {
+                File.WriteAllText(tmp, text);
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            }
+            catch
+            {
+                File.WriteAllText(path, text);   // (a sync tool or virus scanner is holding the file: write it the plain way)
+                try { File.Delete(tmp); } catch { }
+            }
         }
     }
 
     // The tray menu and the timer menu in the app's own dark colours.
     static class DarkMenu
     {
-        static readonly Color Bg = Color.FromArgb(28, 31, 25), Fg = Color.FromArgb(214, 222, 198), Hot = Color.FromArgb(58, 68, 44),
-            Edge = Color.FromArgb(92, 106, 70), Green = Color.FromArgb(155, 212, 90), Dim = Color.FromArgb(112, 118, 102);
+        static readonly Color Bg = Color.FromArgb(22, 26, 19), Fg = Ui.Fg, Hot = Color.FromArgb(50, 62, 38),
+            Edge = Color.FromArgb(58, 68, 48), Green = Ui.Green, Dim = Color.FromArgb(112, 118, 102);
 
         public static void Apply(ContextMenuStrip m)
         {
             m.Renderer = new Renderer();
             m.BackColor = Bg;
             m.ForeColor = Fg;
+            m.Font = new Font(Ui.Face, 10f);
+            m.ItemAdded += delegate (object s, ToolStripItemEventArgs e) { if (!(e.Item is ToolStripSeparator)) e.Item.Padding = new Padding(0, 4, 10, 4); };
+            m.HandleCreated += delegate { Ui.RoundCorners(m.Handle, true); };
         }
 
         class Renderer : ToolStripProfessionalRenderer
@@ -356,6 +377,13 @@ namespace TacOverlay
             {
                 if (!e.Item.Enabled) e.TextColor = Dim;
                 base.OnRenderItemText(e);
+            }
+            // a soft rounded highlight instead of the boxed one
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                if (!e.Item.Selected || !e.Item.Enabled) return;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath p = Ui.Round(new RectangleF(4.5f, 0.5f, Math.Min(e.Item.Width, e.ToolStrip.Width) - 11f, e.Item.Height - 2f), 6f)) using (Brush b = new SolidBrush(Hot)) e.Graphics.FillPath(b, p);
             }
             protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = Fg; base.OnRenderArrow(e); }
             // the standard tick is black: draw a green one that shows on the dark menu
@@ -629,7 +657,7 @@ namespace TacOverlay
         ToolStripMenuItem miAutostart;
 
         // open/close animation
-        System.Windows.Forms.Timer animTimer;
+        FrameClock animClock;
         Stopwatch animSw = new Stopwatch();
         long animLast;
         bool animating;
@@ -677,6 +705,7 @@ namespace TacOverlay
             Bitmap np = DeviceArt.MakeSource(themed, softAlpha);
             themed.Dispose();
             Bitmap old = srcP;
+            BakeScreen(np);
             srcP = np;
             if (old != null) old.Dispose();
             artVersion++;
@@ -856,30 +885,13 @@ namespace TacOverlay
         {
             while (true)
             {
-                using (Font f = new Font("Consolas", px, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (Font f = new Font(Ui.Face, px, FontStyle.Bold, GraphicsUnit.Pixel))
                 {
                     SizeF sz = g.MeasureString(text, f);
                     if (sz.Width <= maxW || px <= 6f) { g.DrawString(text, f, brush, cx - sz.Width / 2f, cy - sz.Height / 2f); return; }
                 }
                 px -= 0.5f;
             }
-        }
-
-        static GraphicsPath GearPath(float cx, float cy, float ro, float ri, int teeth)
-        {
-            GraphicsPath path = new GraphicsPath();
-            List<PointF> pts = new List<PointF>();
-            double step = 2 * Math.PI / teeth;
-            Func<float, double, PointF> P = delegate (float rr, double a) { return new PointF(cx + (float)(rr * Math.Cos(a)), cy + (float)(rr * Math.Sin(a))); };
-            for (int i = 0; i < teeth; i++)
-            {
-                double a = i * step;
-                pts.Add(P(ri, a - 0.30 * step)); pts.Add(P(ro, a - 0.16 * step));
-                pts.Add(P(ro, a + 0.16 * step)); pts.Add(P(ri, a + 0.30 * step));
-            }
-            path.AddPolygon(pts.ToArray());
-            path.AddEllipse(cx - ri * 0.42f, cy - ri * 0.42f, ri * 0.84f, ri * 0.84f); // hole (even-odd fill)
-            return path;
         }
 
         public void DumpRender(string path, int w, double vis, bool cut)
@@ -898,22 +910,6 @@ namespace TacOverlay
                     comp.Save(path);
                 }
             }
-        }
-
-        // what the round button under the mouse does, shown on the tablet's status line (null = nothing under the mouse)
-        string HoverHint()
-        {
-            if (!open || animating) return null;
-            if (gearHover) return "SETTINGS";
-            if (globeHover) return barVisible ? "ADDRESS BAR: HIDE" : "ADDRESS BAR: SHOW";
-            switch (hoverKey)
-            {
-                case "GAME": return gameVisible ? "CLOSE THE GAME" : "GAME: RUN AWAY FROM NIVE";
-                case "NOTES": return notesVisible ? "CLOSE THE NOTES" : "NOTES PAD";
-                case "TIMERMENU": return "TIMERS AND STOPWATCH";
-                case "LIVE": return cfg.LiveMini ? "LIVE CORNER VIEW IS ON" : "LIVE CORNER VIEW IS OFF";
-            }
-            return null;
         }
 
         // Draws the top `vis` fraction of the tablet at width w. holeCut = punch the screen out so the page shows through.
@@ -959,23 +955,14 @@ namespace TacOverlay
                 RectangleF hr = new RectangleF((float)(HoleRect.X * sc), (float)(HoleRect.Y * sc), (float)(HoleRect.Width * sc), (float)(HoleRect.Height * sc));
                 using (GraphicsPath hp = RoundRectF(hr, (float)(HoleRadius * sc)))
                 {
-                    if (holeCut)
+                    if (holeCut && bootT < 1f) WakeScreen(g, bmp, hr, (float)(HoleRadius * sc), sc);   // just opened: the dark screen fades into the live page
+                    else if (holeCut)
                     {
                         g.CompositingMode = CompositingMode.SourceCopy;
                         using (Brush t = new SolidBrush(Color.FromArgb(0, 0, 0, 0))) g.FillPath(t, hp);
                         g.CompositingMode = CompositingMode.SourceOver;
                     }
-                    else
-                    {
-                        using (Brush bk = new SolidBrush(Color.FromArgb(8, 10, 8))) g.FillPath(bk, hp);
-                        if (hr.Width > 220 && hr.Top + hr.Height / 2 < h - 12)
-                            using (Font f = new Font("Consolas", (float)(14 * sc), FontStyle.Bold, GraphicsUnit.Pixel))
-                            using (Brush gb = new SolidBrush(Color.FromArgb(150, 205, 90)))
-                            {
-                                StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                                g.DrawString("TAC MAP", f, gb, hr, sf);
-                            }
-                    }
+
                 }
 
                 // status light + text
@@ -997,14 +984,14 @@ namespace TacOverlay
                         float fs = (float)Math.Max(9.0, 8.5 * sc);
                         if (vis > 0.9)
                         {
-                            CenterText(g, HoverHint() ?? (cfg.LockMouse ? "MOUSE LOCKED" : "TABLET ACTIVE"), fs, txt, cx, l1, maxW);
+                            CenterText(g, cfg.LockMouse ? "MOUSE LOCKED" : "TABLET ACTIVE", fs, txt, cx, l1, maxW);
                             CenterText(g, "[" + cfg.ToggleKey + "] minimize", fs, txt, cx, l2, maxW);
                         }
                         else
                         {
                             CenterText(g, "[" + cfg.ToggleKey + "]", fs, txt, cx, l1, maxW);
                             string di = DockInfo();
-                            if (di == null) di = ClockText(false);   // nothing running: show the time
+                            if (di == null) di = ClockText(false);    // nothing running: show the time
                             if (di.Length > 0) using (Brush hot = new SolidBrush(AnyAlert ? StateColor(3) : Color.FromArgb(125, 235, 95)))
                                 CenterText(g, di, fs, hot, cx, l2, maxW);
                         }
@@ -1014,8 +1001,9 @@ namespace TacOverlay
                 {
                     float d = (float)(7 * sc), cx = (float)(150 * sc), cy = (float)(334 * sc);
                     using (Brush led = new SolidBrush(accent)) g.FillEllipse(led, cx - d / 2, cy - d / 2, d, d);
-                    string status = HoverHint() ?? (cfg.LockMouse ? "MOUSE LOCKED" : "TABLET ACTIVE") + "   [" + cfg.ToggleKey + "] minimize";
-                    using (Font f = new Font("Consolas", Math.Max(7f, (float)(9.5 * sc)), FontStyle.Bold, GraphicsUnit.Pixel))
+                    string status = (cfg.LockMouse ? "MOUSE LOCKED" : "TABLET ACTIVE") + "    " + cfg.ToggleKey + " to minimize";
+                    Ui.Glow(g, cx, cy, d * 1.7f, accent, 0.55f);
+                    using (Font f = new Font(Ui.Face, Math.Max(8f, (float)(10 * sc)), FontStyle.Bold, GraphicsUnit.Pixel))
                     using (Brush txt = new SolidBrush(txtCol))
                     {
                         SizeF sz = g.MeasureString(status, f);
@@ -1028,50 +1016,18 @@ namespace TacOverlay
                     float d = (float)Math.Max(6.0, 7 * sc), cx = (float)(92 * sc), cy = (float)(40 * sc);
                     using (Brush glow = new SolidBrush(Color.FromArgb(70, accent))) g.FillEllipse(glow, cx - d, cy - d, d * 2, d * 2);
                     using (Brush led = new SolidBrush(accent)) g.FillEllipse(led, cx - d / 2, cy - d / 2, d, d);
-                    using (Font f = new Font("Consolas", Math.Max(9f, (float)(10 * sc)), FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (Font f = new Font(Ui.Face, Math.Max(10f, (float)(11 * sc)), FontStyle.Bold, GraphicsUnit.Pixel))
                     using (Brush txt = new SolidBrush(txtCol))
                     {
                         string dl = DockInfo();
-                        string label = dl != null && dl.Length > 0 ? dl : "TAC MAP  [" + cfg.ToggleKey + "]";
+                        string label = dl != null && dl.Length > 0 ? dl : "TAC MAP   " + cfg.ToggleKey;
                         SizeF sz = g.MeasureString(label, f);
                         g.DrawString(label, f, txt, cx + d, cy - sz.Height / 2f);
                     }
                 }
 
-                // settings gear (top right of the tablet)
-                PointF gc = GearCenter(w); float gr = GearRadius(w);
-                using (Brush back = new SolidBrush(Color.FromArgb(30, 32, 26)))
-                using (Pen ring = new Pen(gearHover ? Color.FromArgb(150, 205, 90) : Color.FromArgb(110, 120, 95), Math.Max(1f, gr / 10f)))
-                {
-                    g.FillEllipse(back, gc.X - gr, gc.Y - gr, gr * 2, gr * 2);
-                    g.DrawEllipse(ring, gc.X - gr, gc.Y - gr, gr * 2, gr * 2);
-                }
-                using (GraphicsPath gp = GearPath(gc.X, gc.Y, gr * 0.68f, gr * 0.50f, 8))
-                using (Brush gb = new SolidBrush(gearHover ? Color.FromArgb(150, 205, 90) : Color.FromArgb(205, 212, 192)))
-                    g.FillPath(gb, gp);
-
-                // browser button (a little globe) just left of the gear: shows / hides the address bar
-                PointF bc = GlobeCenter(w);
-                bool lit = globeHover || barVisible;
-                Color gcol = lit ? Color.FromArgb(150, 205, 90) : Color.FromArgb(205, 212, 192);
-                using (Brush back = new SolidBrush(Color.FromArgb(30, 32, 26)))
-                using (Pen ring = new Pen(lit ? Color.FromArgb(150, 205, 90) : Color.FromArgb(110, 120, 95), Math.Max(1f, gr / 10f)))
-                {
-                    g.FillEllipse(back, bc.X - gr, bc.Y - gr, gr * 2, gr * 2);
-                    g.DrawEllipse(ring, bc.X - gr, bc.Y - gr, gr * 2, gr * 2);
-                }
-                float gr2 = gr * 0.60f;
-                using (Pen gp2 = new Pen(gcol, Math.Max(1f, gr / 9f)))
-                {
-                    g.DrawEllipse(gp2, bc.X - gr2, bc.Y - gr2, gr2 * 2, gr2 * 2);
-                    g.DrawEllipse(gp2, bc.X - gr2 * 0.42f, bc.Y - gr2, gr2 * 0.84f, gr2 * 2);
-                    g.DrawLine(gp2, bc.X - gr2, bc.Y, bc.X + gr2, bc.Y);
-                    g.DrawLine(gp2, bc.X - gr2 * 0.86f, bc.Y - gr2 * 0.5f, bc.X + gr2 * 0.86f, bc.Y - gr2 * 0.5f);
-                    g.DrawLine(gp2, bc.X - gr2 * 0.86f, bc.Y + gr2 * 0.5f, bc.X + gr2 * 0.86f, bc.Y + gr2 * 0.5f);
-                }
-
-                DrawAtakButtons(g, w, gr);                      // ATAK: timer + notes buttons
                 if (holeCut && vis > 0.9) DrawScreenOverlays(g, w, sc);   // soft-key labels and the clock / timer panel over the page
+                DrawHud(g, w, sc, holeCut);                      // the round buttons and their name tags (Ui.cs)
             }
             if (fade) FadeBottom(bmp, 14);
             return bmp;
@@ -1126,6 +1082,7 @@ namespace TacOverlay
         void RenderState(bool hq)
         {
             if (!bezelShown || animating) return;
+            foreach (HudBtn hb in hud) if (hb.On != (open && HudActive(hb) ? 1f : 0f)) { KickFx(); break; }   // a button was switched on or off: ease its light
             bool isOpen = open;
             SetFrame(frame, isOpen ? 1.0 : PeekFrac, isOpen && webShown, hq);
         }
@@ -1243,9 +1200,7 @@ namespace TacOverlay
             BuildTray();
             RegisterKeys();
 
-            animTimer = new System.Windows.Forms.Timer();
-            animTimer.Interval = 8;
-            animTimer.Tick += AnimTick;
+            animClock = new FrameClock(this, AnimTick);
 
             // While minimized: follow whether a fullscreen game is in front (bottom edge vs. above the taskbar),
             // and keep the little tablet above other topmost windows such as the taskbar.
@@ -1431,7 +1386,7 @@ namespace TacOverlay
             else Native.ClipCursor(IntPtr.Zero);
         }
 
-        static double EaseOut(double c) { return 1.0 - Math.Pow(1.0 - c, 3.0); }
+        static double EaseOut(double c) { return 1.0 - Math.Pow(1.0 - c, 4.0); }
 
         // Anything the animation needs that isn't ready yet is made BEFORE it starts (a brief pause), never in the middle of it.
         void EnsureAnimReady()
@@ -1449,7 +1404,7 @@ namespace TacOverlay
                 if (dir == animDir) return;
                 animDir = dir;
                 // continue from the current visual position, no jump
-                animC = dir > 0 ? 1.0 - Math.Pow(1.0 - animV, 1.0 / 3.0) : 1.0 - Math.Pow(animV, 1.0 / 3.0);
+                animC = dir > 0 ? 1.0 - Math.Pow(1.0 - animV, 0.25) : 1.0 - Math.Pow(animV, 0.25);
             }
             else
             {
@@ -1457,22 +1412,21 @@ namespace TacOverlay
                 animDir = dir;
                 animV = dir > 0 ? 0.0 : 1.0;
                 animC = 0.0;
-                Native.timeBeginPeriod(1);
-                animTimer.Start();
+                animClock.Start();
             }
             animSw.Reset(); animSw.Start(); animLast = 0;
         }
 
         void StopAnim()
         {
-            animTimer.Stop();
-            Native.timeEndPeriod(1);
+            animClock.Stop();
         }
 
         public readonly List<double> AnimStamps = new List<double>();   // test only: when each animation frame was drawn
 
-        void AnimTick(object sender, EventArgs e)
+        void AnimTick()
         {
+            if (!animating) return;
             if (Program.TestMode) AnimStamps.Add(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
             long now = animSw.ElapsedMilliseconds;
             double dt = (now - animLast) / (double)Math.Max(1, cfg.AnimMs);
@@ -1501,6 +1455,8 @@ namespace TacOverlay
             animV = 1.0;
             SetFrame(openRect, 1.0, false, true);   // frame at full size, screen still dark
             ShowWeb();                               // page appears behind the screen
+            SettleHud();
+            StartBoot();                             // the screen wakes up: dark at first, then the live page
             SetFrame(openRect, 1.0, true, true);    // now punch the screen out so it shows through
             ApplyMode();
             GrabInput();                             // expanded = the tablet owns the mouse and keyboard
@@ -1570,12 +1526,49 @@ namespace TacOverlay
         }
 
         // ---------- settings that the gear window and hotkeys change ----------
+        System.Windows.Forms.Timer sharpTimer;   // while a size slider moves, the tablet is drawn quickly; the sharp version follows when it stops
+
+        // ---------- used by the settings window ----------
+        public CoreWebView2Environment WebEnv { get { return webEnv; } }
+        public int BlockedCount { get { return blocked; } }
+        public void SaveSoon() { SaveState(); }
+        public void ApplyPresetFromSettings(int i) { ApplyPreset(i); }
+
+        // null = saved, otherwise what is wrong with the address
+        public string SetMapUrl(string text)
+        {
+            string u = NormalizeUrl((text ?? "").Replace("\r", "").Replace("\n", ""));
+            Uri parsed;
+            if (u.Length > 1000 || !Uri.TryCreate(u, UriKind.Absolute, out parsed) || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host.Length == 0) return "That isn't a web address";
+            cfg.Url = u;
+            SaveState();
+            if (ctl != null) { HomeChanged(); NavigateConfigured(); }
+            return null;
+        }
+
+        // could this shortcut be registered right now? (our own are released while the settings window is open)
+        public bool KeyIsFree(string key)
+        {
+            uint mods, vk;
+            if (!ParseHotkey(key, out mods, out vk)) return false;
+            bool ok = Native.RegisterHotKey(Handle, 90, mods | 0x4000, vk);
+            if (ok) Native.UnregisterHotKey(Handle, 90);
+            return ok;
+        }
+
         void MoveToOpenRect()
         {
             if (open && !animating)
             {
+                Size was = openRect.Size;
                 openRect = ComputeOpenRect();
-                SetFrame(openRect, 1.0, webShown, true);
+                bool ready = was == openRect.Size || FindArt(openRect.Width, HeightAt(openRect.Width, 1.0)) != null || mips == null || mipVer != artVersion;
+                SetFrame(openRect, 1.0, webShown, ready);
+                if (!ready)
+                {
+                    if (sharpTimer == null) { sharpTimer = new System.Windows.Forms.Timer(); sharpTimer.Interval = 140; sharpTimer.Tick += delegate { sharpTimer.Stop(); RenderState(true); }; }
+                    sharpTimer.Stop(); sharpTimer.Start();
+                }
                 PositionWeb();
                 UpdateClip();
             }
@@ -1706,9 +1699,24 @@ namespace TacOverlay
 
         public void RefreshPage() { if (ctl != null) ctl.CoreWebView2.Reload(); }
 
+        // Settings are written a moment after the last change (dragging a slider is one write, not a hundred).
+        System.Windows.Forms.Timer saveTimer;
+        bool savePending;
+
         void SaveState()
         {
             if (noSave || string.IsNullOrEmpty(cfgPath)) return;
+            savePending = true;
+            if (saveTimer == null) { saveTimer = new System.Windows.Forms.Timer(); saveTimer.Interval = 400; saveTimer.Tick += delegate { FlushState(); }; }
+            saveTimer.Stop(); saveTimer.Start();
+        }
+
+        // write now if anything is waiting (before quitting, exporting ...)
+        void FlushState()
+        {
+            if (saveTimer != null) saveTimer.Stop();
+            if (!savePending || noSave || string.IsNullOrEmpty(cfgPath)) return;
+            savePending = false;
             try { cfg.Save(cfgPath); } catch (Exception ex) { AppLog.Write("saving settings failed: " + ex.Message); }
         }
 
@@ -1725,6 +1733,7 @@ namespace TacOverlay
                 else if (p == "shift") mods |= 4;
                 else if (p == "win") mods |= 8;
                 else if (p == "`" || p == "backtick" || p == "grave" || p == "tilde") vk = (uint)Keys.Oemtilde;
+                else if (p.Length == 1 && p[0] >= '0' && p[0] <= '9') vk = (uint)p[0];   // the digit keys (Enum.Parse would read "1" as key code 1, the left mouse button)
                 else
                 {
                     try { vk = (uint)(Keys)Enum.Parse(typeof(Keys), part.Trim(), true); }
@@ -1915,13 +1924,16 @@ namespace TacOverlay
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.Manual;
                 f.MinimizeBox = false; f.MaximizeBox = false; f.TopMost = true; f.ShowInTaskbar = false;
-                f.ClientSize = new Size(540, 104);
+                f.ClientSize = new Size(540, 128);
+                f.BackColor = Ui.Bg; f.ForeColor = Ui.Fg; f.Font = new Font(Ui.Face, 10f);
+                Ui.DarkTitle(f);
                 f.Location = new Point(area.Left + (area.Width - f.Width) / 2, area.Top + (area.Height - f.Height) / 2);
                 Label l = new Label(); l.Text = "Paste the web address of your tac map:";
-                l.SetBounds(12, 12, 510, 18);
-                TextBox tb = new TextBox(); tb.Text = current ?? ""; tb.SetBounds(12, 36, 516, 24);
-                Button ok = new Button(); ok.Text = "OK"; ok.DialogResult = DialogResult.OK; ok.SetBounds(372, 68, 75, 26);
-                Button cancel = new Button(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel; cancel.SetBounds(453, 68, 75, 26);
+                l.SetBounds(14, 12, 510, 20);
+                TextBox tb = new TextBox(); tb.Text = current ?? ""; tb.SetBounds(16, 40, 508, 26);
+                tb.BackColor = Ui.Field; tb.ForeColor = Ui.Fg; tb.BorderStyle = BorderStyle.FixedSingle;
+                UiButton ok = new UiButton(); ok.Primary = true; ok.Text = "Open it"; ok.DialogResult = DialogResult.OK; ok.SetBounds(332, 82, 92, 32);
+                UiButton cancel = new UiButton(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel; cancel.SetBounds(432, 82, 92, 32);
                 f.Controls.AddRange(new Control[] { l, tb, ok, cancel });
                 f.AcceptButton = ok; f.CancelButton = cancel;
                 return f.ShowDialog() == DialogResult.OK ? tb.Text.Trim() : null;
@@ -2025,11 +2037,12 @@ namespace TacOverlay
 
         void Quit()
         {
-            SaveState();
+            SaveState(); FlushState();
             if (clipTimer != null && clipTimer.Enabled) clipTimer.Stop();
             Native.ClipCursor(IntPtr.Zero);
             if (animating) StopAnim();
-            if (animTimer != null) animTimer.Stop();
+            if (animClock != null) animClock.Stop();
+            if (fxClock != null) fxClock.Stop();
             if (dockTimer != null) dockTimer.Stop();
             if (infoTimer != null) infoTimer.Stop();
             if (notes != null) notes.Save();
@@ -2216,16 +2229,18 @@ namespace TacOverlay
             string hk = (!animating && open) ? HitExtra(e.Location) : null;
             if (over != gearHover || overG != globeHover || hk != hoverKey)
             {
+                bool soft = (hk ?? "").StartsWith("SK:") || (hoverKey ?? "").StartsWith("SK:");
                 gearHover = over; globeHover = overG; hoverKey = hk;
                 Cursor = (over || overG || hk != null) ? Cursors.Hand : (open ? Cursors.Default : Cursors.Hand);
-                RenderState(true);
+                if (soft) RenderState(true);
+                KickFx();   // the button lights up / fades
             }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (gearHover || globeHover || hoverKey != null) { gearHover = false; globeHover = false; hoverKey = null; Cursor = Cursors.Default; RenderState(true); }
+            if (gearHover || globeHover || hoverKey != null) { gearHover = false; globeHover = false; hoverKey = null; Cursor = Cursors.Default; RenderState(true); KickFx(); }
         }
 
         protected override void OnResizeBegin(EventArgs e)
@@ -2295,6 +2310,12 @@ namespace TacOverlay
     static class Program
     {
         public static bool TestMode;   // --selftest: never take the keyboard / mouse focus from whatever the person is doing
+        // developer tests that run at the same time need different shortcuts
+        public static string TestKey(int i)
+        {
+            int set; int.TryParse(Environment.GetEnvironmentVariable("TACOVERLAY_TESTKEYS"), out set);
+            return "Ctrl+Alt+Shift+F" + (set >= 1 && set <= 4 ? 10 + set * 3 + i : 9 + i);
+        }
         public static string SafeModeNote = "";   // shown once at start when safe mode was used
 
         [STAThread]
@@ -2341,7 +2362,7 @@ namespace TacOverlay
                 AppDomain.CurrentDomain.UnhandledException += delegate (object s, UnhandledExceptionEventArgs e) { try { File.AppendAllText(Path.Combine(testDir, "crash.txt"), "FATAL: " + e.ExceptionObject + "\r\n"); } catch { } };
                 Config tc = new Config();
                 tc.LockMouse = false; tc.Animate = false;
-                tc.ToggleKey = "Ctrl+Alt+Shift+F11"; tc.SizeKey = "Ctrl+Alt+Shift+F10"; tc.OpacityKey = "Ctrl+Alt+Shift+F9";   // don't clash with a running copy
+                tc.ToggleKey = Program.TestKey(2); tc.SizeKey = Program.TestKey(1); tc.OpacityKey = Program.TestKey(0);   // don't clash with a running copy
                 tc.PeekKey = tc.NotesKey = tc.LiveKey = tc.DragKey = tc.Timer1Key = tc.Timer2Key = tc.StopwatchKey = "";
                 if (Screen.AllScreens.Length > 1) tc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;    // keep it off the main screen
                 OverlayForm tf = new OverlayForm(tc, "");
@@ -2363,8 +2384,8 @@ namespace TacOverlay
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += delegate (object s, System.Threading.ThreadExceptionEventArgs e) { try { File.AppendAllText(Path.Combine(gameDir, "crash.txt"), "THREAD: " + e.Exception + "\r\n"); } catch { } };
                 Config gc = new Config();
-                gc.LockMouse = false; gc.Animate = false; gc.AlertBeep = false;
-                gc.ToggleKey = "Ctrl+Alt+Shift+F11"; gc.SizeKey = "Ctrl+Alt+Shift+F10"; gc.OpacityKey = "Ctrl+Alt+Shift+F9";
+                gc.LockMouse = false; gc.Animate = false; gc.AlertBeep = false;  gc.GameVolume = 4;   // hardly audible
+                gc.ToggleKey = Program.TestKey(2); gc.SizeKey = Program.TestKey(1); gc.OpacityKey = Program.TestKey(0);
                 gc.PeekKey = gc.NotesKey = gc.LiveKey = gc.DragKey = gc.Timer1Key = gc.Timer2Key = gc.StopwatchKey = "";
                 if (args.Length >= 3) gc.Layout = Layouts.Get(args[2]).Id;
                 if (Screen.AllScreens.Length > 1) gc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
@@ -2385,7 +2406,7 @@ namespace TacOverlay
                 Program.TestMode = true;
                 Config pc = new Config();
                 pc.LockMouse = false; pc.Animate = false; pc.AlertBeep = false;
-                pc.ToggleKey = "Ctrl+Alt+Shift+F11"; pc.SizeKey = "Ctrl+Alt+Shift+F10"; pc.OpacityKey = "Ctrl+Alt+Shift+F9";
+                pc.ToggleKey = Program.TestKey(2); pc.SizeKey = Program.TestKey(1); pc.OpacityKey = Program.TestKey(0);
                 pc.PeekKey = "Ctrl+Alt+Shift+F12";
                 pc.NotesKey = pc.LiveKey = pc.DragKey = pc.Timer1Key = pc.Timer2Key = pc.StopwatchKey = "";
                 if (Screen.AllScreens.Length > 1) pc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
@@ -2406,7 +2427,7 @@ namespace TacOverlay
                 Program.TestMode = true;
                 Config lc = new Config();
                 lc.LiveMini = true; lc.LockMouse = false; lc.Animate = false; lc.AlertBeep = false;
-                lc.ToggleKey = "Ctrl+Alt+Shift+F11"; lc.SizeKey = "Ctrl+Alt+Shift+F10"; lc.OpacityKey = "Ctrl+Alt+Shift+F9";
+                lc.ToggleKey = Program.TestKey(2); lc.SizeKey = Program.TestKey(1); lc.OpacityKey = Program.TestKey(0);
                 lc.PeekKey = lc.NotesKey = lc.LiveKey = lc.DragKey = lc.Timer1Key = lc.Timer2Key = lc.StopwatchKey = "";
                 if (Screen.AllScreens.Length > 1) lc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
                 OverlayForm lf = new OverlayForm(lc, "");
@@ -2427,7 +2448,7 @@ namespace TacOverlay
                 Config tmc = new Config();
                 tmc.Url = args[2]; tmc.HttpsOnly = false;
                 tmc.LiveMini = true; tmc.LockMouse = false; tmc.Animate = false; tmc.AlertBeep = false;
-                tmc.ToggleKey = "Ctrl+Alt+Shift+F11"; tmc.SizeKey = "Ctrl+Alt+Shift+F10"; tmc.OpacityKey = "Ctrl+Alt+Shift+F9";
+                tmc.ToggleKey = Program.TestKey(2); tmc.SizeKey = Program.TestKey(1); tmc.OpacityKey = Program.TestKey(0);
                 tmc.PeekKey = tmc.NotesKey = tmc.LiveKey = tmc.DragKey = tmc.Timer1Key = tmc.Timer2Key = tmc.StopwatchKey = "";
                 if (Screen.AllScreens.Length > 1) tmc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
                 OverlayForm tmf = new OverlayForm(tmc, "");
@@ -2437,32 +2458,24 @@ namespace TacOverlay
                 return;
             }
 
-            // developer helper: draw the button-assignment window and the whole settings page (tall) to PNGs
-            if (args.Length >= 3 && args[0] == "--dump-keys")
+            // developer helper: open the settings window, visit every page, press things the way the page does, and save pictures
+            if (args.Length >= 2 && args[0] == "--uitest")
             {
+                Directory.CreateDirectory(args[1]);
+                Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();
-                Config kc = new Config(); kc.Layout = "pilot";
-                OverlayForm ko = new OverlayForm(kc, "");
-                using (SoftKeyForm kf = new SoftKeyForm(kc, ko))
-                {
-                    kf.Show();
-                    using (Bitmap kb = new Bitmap(kf.ClientSize.Width, kf.ClientSize.Height)) { kf.DrawToBitmap(kb, new Rectangle(0, 0, kb.Width, kb.Height)); kb.Save(args[1]); }
-                }
-                using (SettingsForm sf = new SettingsForm(ko, kc))
-                {
-                    sf.Show();
-                    // the settings window scrolls: capture it at several scroll positions
-                    for (int part = 1; part <= 3; part++)
-                    {
-                        sf.AutoScrollPosition = new Point(0, part * 900);
-                        Application.DoEvents();
-                        using (Bitmap sb = new Bitmap(sf.ClientSize.Width, sf.ClientSize.Height))
-                        {
-                            sf.DrawToBitmap(sb, new Rectangle(0, 0, sb.Width, sb.Height));
-                            sb.Save(args[2].Replace(".png", "_" + part + ".png"));
-                        }
-                    }
-                }
+                Application.SetCompatibleTextRenderingDefault(false);
+                Program.TestMode = true;
+                Config uc = new Config();
+                uc.LockMouse = false; uc.AlertBeep = false; uc.GameMuted = true;
+                uc.ToggleKey = Program.TestKey(2); uc.SizeKey = Program.TestKey(1); uc.OpacityKey = Program.TestKey(0);
+                uc.PeekKey = uc.NotesKey = uc.LiveKey = uc.DragKey = uc.Timer1Key = uc.Timer2Key = uc.StopwatchKey = "";
+                if (args.Length >= 3) uc.Layout = Layouts.Get(args[2]).Id;
+                if (Screen.AllScreens.Length > 1) uc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
+                OverlayForm uf = new OverlayForm(uc, Path.Combine(args[1], "test.ini"));
+                uf.Init(true);
+                uf.RunUiTest(args[1], args.Length >= 4 ? args[3] : "");
+                Application.Run();
                 return;
             }
 
@@ -2476,7 +2489,7 @@ namespace TacOverlay
                 Program.TestMode = true;
                 Config ac = new Config();
                 ac.LockMouse = false; ac.Animate = true; ac.AnimMs = 300; ac.AlertBeep = false;
-                ac.ToggleKey = "Ctrl+Alt+Shift+F11"; ac.SizeKey = "Ctrl+Alt+Shift+F10"; ac.OpacityKey = "Ctrl+Alt+Shift+F9";
+                ac.ToggleKey = Program.TestKey(2); ac.SizeKey = Program.TestKey(1); ac.OpacityKey = Program.TestKey(0);
                 ac.PeekKey = ac.NotesKey = ac.LiveKey = ac.DragKey = ac.Timer1Key = ac.Timer2Key = ac.StopwatchKey = "";
                 if (args.Length >= 3) ac.Layout = Layouts.Get(args[2]).Id;
                 if (Screen.AllScreens.Length > 1) ac.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
@@ -2523,24 +2536,6 @@ namespace TacOverlay
                 return;
             }
 
-            // developer helper: draw the settings window to a PNG, then exit
-            if (args.Length >= 2 && args[0] == "--dump-settings")
-            {
-                Application.EnableVisualStyles();
-                Config sc = new Config(); if (args.Length >= 3) sc.Theme = args[2]; if (args.Length >= 4) sc.Layout = Layouts.Get(args[3]).Id;
-                OverlayForm so = new OverlayForm(sc, "");
-                using (SettingsForm sf = new SettingsForm(so, sc))
-                {
-                    sf.Show();
-                    using (Bitmap sb = new Bitmap(sf.ClientSize.Width, sf.ClientSize.Height))
-                    {
-                        sf.DrawToBitmap(sb, new Rectangle(0, 0, sb.Width, sb.Height));
-                        sb.Save(args[1]);
-                    }
-                }
-                return;
-            }
-
             // developer helper: which home page would this settings file open?
             if (args.Length >= 3 && args[0] == "--dump-url")
             {
@@ -2571,6 +2566,7 @@ namespace TacOverlay
             using (Mutex mutex = new Mutex(true, string.IsNullOrEmpty(mutexName) ? "TacMapOverlay_SingleInstance" : mutexName, out created))
             {
                 if (!created) return;
+                try { Native.SetDllDirectory(""); } catch { }   // never look for DLLs in the current folder
                 Updater.CleanOld();
                 Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();

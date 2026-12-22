@@ -43,9 +43,10 @@ foreach ($a in 'device.png', 'mfd.png', 'emblem.png', 'icon.ico') {
     /resource:"$root\assets\device.png,TacOverlay.device.png" `
     /resource:"$root\assets\emblem.png,TacOverlay.emblem.png" `
     /resource:"$root\assets\mfd.png,TacOverlay.mfd.png" `
+    /resource:"$root\src\settings.html,TacOverlay.settings.html" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:"$lib\Microsoft.Web.WebView2.Core.dll" `
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Xaml.dll /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll" /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\PresentationCore.dll" `
-    "$root\src\Program.cs" "$root\src\Themes.cs" "$root\src\SettingsForm.cs" "$root\src\Updater.cs" "$root\src\Browser.cs" "$root\src\Panels.cs" "$root\src\Tools.cs"
+    "$root\src\Program.cs" "$root\src\Themes.cs" "$root\src\SettingsForm.cs" "$root\src\Updater.cs" "$root\src\Browser.cs" "$root\src\Panels.cs" "$root\src\Tools.cs" "$root\src\Ui.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 Copy-Item "$lib\*.dll" $dist -Force

@@ -49,16 +49,46 @@ namespace TacOverlay
 
     static class DeviceArt
     {
-        public static LayoutDef Cur = Layouts.Atak;
-        public static int LW = 774, LH = 396;
-        public static int W = 774, H = 396;     // pixel size of the photo actually loaded
-        public static double K = 1.0;           // photo pixels per logical pixel
+        // These belong to the thread that is working on a picture: the settings window makes its small theme pictures on a
+        // background thread while the tablet itself keeps being drawn on the main one. (Every thread calls Use() first.)
+        [ThreadStatic] public static LayoutDef Cur;
+        [ThreadStatic] public static int LW, LH;
+        [ThreadStatic] public static int W, H;     // pixel size of the photo actually loaded
+        [ThreadStatic] public static double K;     // photo pixels per logical pixel
+        [ThreadStatic] static int thumbW;          // > 0: work at this small size
         public static int MinW { get { return 3 * LW; } }   // small photos are enlarged to this first (3x): themes, camo and edges are then drawn smooth
         public const int MaxW = 3096;           // bigger photos are shrunk to this (keeps memory and start-up sane)
-        public static double SrcK = 1.0;        // real pixels per logical unit in the supplied photo (decides how much sharpening helps)
+        [ThreadStatic] public static double SrcK;  // real pixels per logical unit in the supplied photo (decides how much sharpening helps)
         // The screen inside the photo (where the web page is shown), in logical units.
-        public static Rectangle ScreenArea = Layouts.Atak.Screen;
-        public static Rectangle ScreenPx = Layouts.Atak.Screen;   // the same, in photo pixels
+        [ThreadStatic] public static Rectangle ScreenArea;
+        [ThreadStatic] public static Rectangle ScreenPx;   // the same, in photo pixels
+
+        static DeviceArt() { Use(Layouts.Atak); }
+
+        // the tablet in a theme, as a small picture (safe on any thread)
+        public static Bitmap Thumb(string layout, string theme, int width)
+        {
+            Use(Layouts.Get(layout));
+            thumbW = width * 2;
+            Themes.ClearWrapCache();
+            using (Bitmap orig = LoadOriginal())
+            {
+                bool[] outside = BuildMask(orig);
+                using (Bitmap themed = Themes.Build(orig, outside, theme))
+                using (Bitmap full = MakeSource(themed, BuildSoftAlpha(outside)))
+                {
+                    Bitmap t = new Bitmap(width, (int)Math.Round(width * (double)LH / LW), PixelFormat.Format32bppArgb);
+                    using (Graphics g = Graphics.FromImage(t))
+                    {
+                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                        g.DrawImage(full, 0, 0, t.Width, t.Height);
+                        float s = t.Width / (float)LW;
+                        using (Brush b = new SolidBrush(Color.FromArgb(255, 10, 13, 9))) g.FillRectangle(b, ScreenArea.X * s, ScreenArea.Y * s, ScreenArea.Width * s, ScreenArea.Height * s);
+                    }
+                    return t;
+                }
+            }
+        }
 
         public static void Use(LayoutDef d)
         {
@@ -72,7 +102,7 @@ namespace TacOverlay
             using (Bitmap tmp = new Bitmap(s))
             {
                 SrcK = Math.Max(1.0, tmp.Width / (double)LW);
-                W = Math.Max(MinW, Math.Min(tmp.Width, MaxW));
+                W = thumbW > 0 ? thumbW : Math.Max(MinW, Math.Min(tmp.Width, MaxW));
                 H = (int)Math.Round(W * (double)LH / LW);
                 K = W / (double)LW;
                 ScreenPx = new Rectangle((int)Math.Round(ScreenArea.X * K), (int)Math.Round(ScreenArea.Y * K),
@@ -299,9 +329,9 @@ namespace TacOverlay
         public static readonly string[] Names = new string[] { "Coyote Tan", "Black", "Ranger Green", "Arid", "JG Camo", "MultiCam", CustomName };
 
         // ---- custom wrap: the person's own picture, painted over the tablet's body ----
-        static byte[] wrapPx;            // the picture fitted to the photo, BGRA
-        static bool wrapDark;
-        static int wrapW, wrapH;
+        [ThreadStatic] static byte[] wrapPx;            // the picture fitted to the photo, BGRA
+        [ThreadStatic] static bool wrapDark;
+        [ThreadStatic] static int wrapW, wrapH;
 
         // Where the picture is kept (a copy, so deleting the original file doesn't break it).
         public static string WrapPath

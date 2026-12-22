@@ -23,34 +23,44 @@ namespace TacOverlay
     // The little toolbar that sits at the top of the tablet's screen: back, forward, reload, home, address, shield, close.
     class BrowserBar : Panel
     {
-        public readonly Button Back = new Button(), Fwd = new Button(), Reload = new Button(), Home = new Button(), Ads = new Button(), CloseBtn = new Button();
+        public readonly UiButton Back = new UiButton(Ui.Icon.Back), Fwd = new UiButton(Ui.Icon.Forward), Reload = new UiButton(Ui.Icon.Reload), Home = new UiButton(Ui.Icon.Home),
+            Ads = new UiButton(Ui.Icon.Shield), CloseBtn = new UiButton(Ui.Icon.Close);
         public readonly TextBox Addr = new TextBox();
-        readonly Panel box = new Panel();
-        readonly Label lockLbl = new Label();
-        Font symFont, addrFont, lockFont;
+        readonly AddressWell box = new AddressWell();
+        readonly ToolTip tips = new ToolTip();
+        Font adsFont, addrFont;
         public event Action<string> Go;        // Enter pressed in the address box
         public event Action FocusPage;         // Esc pressed: hand the keyboard back to the page
 
-        static readonly Color Bg = Color.FromArgb(24, 27, 22), BtnBg = Color.FromArgb(40, 45, 36), Field = Color.FromArgb(12, 15, 10),
-            Fg = Color.FromArgb(205, 215, 190), Dim = Color.FromArgb(105, 112, 95), Green = Color.FromArgb(150, 205, 90), Warn = Color.FromArgb(255, 150, 40);
+        // the rounded field that holds the padlock and the address
+        class AddressWell : Panel
+        {
+            public Ui.Icon Mark; public Color MarkColor = Ui.Green;
+            public AddressWell() { DoubleBuffered = true; BackColor = Ui.Bg; }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (System.Drawing.Drawing2D.GraphicsPath p = Ui.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Height / 2f))
+                {
+                    using (Brush b = new SolidBrush(Ui.Field)) g.FillPath(b, p);
+                    using (Pen pn = new Pen(ContainsFocus ? Color.FromArgb(190, Ui.Green) : Ui.Line, ContainsFocus ? 1.6f : 1f)) g.DrawPath(pn, p);
+                }
+                Ui.DrawIcon(g, Mark, Height * 0.56f, Height / 2f, Height * 0.19f, MarkColor, Height * 0.05f);
+            }
+        }
 
         public BrowserBar()
         {
-            BackColor = Bg;
-            Button[] all = new Button[] { Back, Fwd, Reload, Home, Ads, CloseBtn };
-            foreach (Button b in all)
-            {
-                b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.UseVisualStyleBackColor = false;
-                b.BackColor = BtnBg; b.ForeColor = Fg; b.TabStop = false; b.Cursor = Cursors.Hand; b.Padding = Padding.Empty;
-                b.TextAlign = ContentAlignment.MiddleCenter;
-                Controls.Add(b);
-            }
-            Back.Text = "←"; Fwd.Text = "→"; Reload.Text = "⟳"; Home.Text = "⌂"; CloseBtn.Text = "✕"; Ads.Text = "⛨";
+            BackColor = Ui.Bg;
+            foreach (UiButton b in new UiButton[] { Back, Fwd, Reload, Home, Ads, CloseBtn }) { b.TabStop = false; Controls.Add(b); }
+            CloseBtn.Danger = true;
+            tips.SetToolTip(Back, "Back"); tips.SetToolTip(Fwd, "Forward"); tips.SetToolTip(Reload, "Reload"); tips.SetToolTip(Home, "Map / home page");
+            tips.SetToolTip(Ads, "Ads and trackers blocked - click to switch on / off"); tips.SetToolTip(CloseBtn, "Hide this bar");
             Controls.Add(box);
-            box.BackColor = Field;
-            lockLbl.BackColor = Field; lockLbl.TextAlign = ContentAlignment.MiddleCenter; lockLbl.AutoSize = false;
-            Addr.BorderStyle = BorderStyle.None; Addr.BackColor = Field; Addr.ForeColor = Fg;
-            box.Controls.Add(lockLbl); box.Controls.Add(Addr);
+            Addr.BorderStyle = BorderStyle.None; Addr.BackColor = Ui.Field; Addr.ForeColor = Ui.Fg;
+            box.Controls.Add(Addr);
+            Addr.GotFocus += delegate { box.Invalidate(); }; Addr.LostFocus += delegate { box.Invalidate(); };
+            box.Click += delegate { Addr.Focus(); };
             Addr.KeyDown += delegate (object s, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (Go != null) Go(Addr.Text); }
@@ -62,10 +72,8 @@ namespace TacOverlay
         public void Relayout(int w, int h)
         {
             int p = Math.Max(3, h / 8), bs = Math.Max(14, h - 2 * p);
-            float fpx = Math.Max(10f, bs * 0.55f);
-            FontUtil.Apply(ref symFont, "Segoe UI Symbol", fpx, FontStyle.Regular, new Control[] { Back, Fwd, Reload, Home, Ads, CloseBtn });
+            FontUtil.Apply(ref adsFont, Ui.Face, Math.Max(10f, bs * 0.50f), FontStyle.Regular, new Control[] { Ads });
             FontUtil.Apply(ref addrFont, "Segoe UI", Math.Max(10f, bs * 0.48f), FontStyle.Regular, new Control[] { Addr });
-            FontUtil.Apply(ref lockFont, "Segoe UI Symbol", Math.Max(9f, bs * 0.46f), FontStyle.Regular, new Control[] { lockLbl });
 
             int x = p;
             Button[] left = new Button[] { Back, Fwd, Reload, Home };
@@ -77,31 +85,31 @@ namespace TacOverlay
             Ads.SetBounds(adsX, p, adsW, bs);
             int bx = x, bw = Math.Max(40, adsX - Math.Max(2, p / 2) - bx);
             box.SetBounds(bx, p, bw, bs);
-            lockLbl.SetBounds(2, 0, bs, bs);
-            Addr.SetBounds(bs + 2, Math.Max(0, (bs - Addr.Height) / 2), Math.Max(10, bw - bs - 6), Addr.Height);
+            Addr.SetBounds(bs + 2, Math.Max(0, (bs - Addr.Height) / 2), Math.Max(10, bw - bs - 4 - bs / 2), Addr.Height);
+            box.Invalidate();
         }
 
         public void SetUrl(string url)
         {
             bool internalPage = string.IsNullOrEmpty(url) || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("about:", StringComparison.OrdinalIgnoreCase);
             if (!Addr.Focused) Addr.Text = internalPage ? "" : url;
-            if (internalPage) { lockLbl.Text = ""; return; }
-            bool secure = url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-            lockLbl.Text = secure ? "🔒" : "⚠";
-            lockLbl.ForeColor = secure ? Green : Warn;
+            bool secure = !internalPage && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            box.Mark = internalPage ? Ui.Icon.None : secure ? Ui.Icon.Lock : Ui.Icon.Warn;
+            box.MarkColor = secure ? Ui.Green : Ui.Amber;
+            box.Invalidate();
         }
 
         public void SetNav(bool canBack, bool canFwd, bool loading)
         {
             Back.Enabled = canBack; Fwd.Enabled = canFwd;
-            Back.ForeColor = canBack ? Fg : Dim; Fwd.ForeColor = canFwd ? Fg : Dim;
-            Reload.Text = loading ? "✕" : "⟳";
+            Reload.Glyph = loading ? Ui.Icon.Stop : Ui.Icon.Reload; Reload.Invalidate();
         }
 
         public void SetAds(bool on, int count)
         {
-            Ads.Text = "⛨ " + (on ? count.ToString() : "off");
-            Ads.ForeColor = on ? Green : Dim;
+            Ads.Text = on ? count.ToString() : "off";
+            Ads.ForeColor = on ? Ui.Green : Ui.Dim;
+            Ads.Invalidate();
         }
     }
 
@@ -418,7 +426,7 @@ namespace TacOverlay
             {
                 bar.Addr.BackColor = Color.FromArgb(70, 24, 20);
                 System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 500;
-                t.Tick += delegate { t.Stop(); t.Dispose(); bar.Addr.BackColor = Color.FromArgb(12, 15, 10); };
+                t.Tick += delegate { t.Stop(); t.Dispose(); bar.Addr.BackColor = Ui.Field; };
                 t.Start();
                 return;
             }
@@ -570,7 +578,7 @@ setInterval(function(){
             if (notes != null && rp != notes) notes.Visible = false;
             if (tools != null && rp != tools) tools.Visible = false;
             if (game != null && rp != game) game.Visible = false;
-            int barH = show ? (int)Math.Max(28, Math.Min(52, Math.Round(15.5 * sc))) : 0;
+            int barH = show ? (int)Math.Max(30, Math.Min(56, Math.Round(17 * sc))) : 0;
             int pad = (int)Math.Round(HoleRadius * sc * 0.35);
             // pilot display with labels: keep the bar / notes clear of the label strips along the screen edges
             bool lab = IsPilot && cfg.ShowLabels;
@@ -596,8 +604,10 @@ setInterval(function(){
             {
                 int nw = (int)Math.Round((w - 2 * m) * (showGame ? 1.0 / 3.0 : (showTools ? 0.38 : 0.34)));   // the game panel is exactly a third of the screen
                 int nx = w - m - rightInset - nw, nb = m + Math.Max(2, pad / 2) + botInset;
+                bool isNew = !rp.Visible;
                 rp.SetBounds(nx, notesTop, nw, Math.Max(40, h - nb - notesTop));
                 rp.Relayout(nw, rp.Height, sc);
+                SlideIn(rp, isNew);
                 rp.Visible = true;
                 pageW = nx;
                 notesLeftInFrame = (float)(holeX + nx);
@@ -739,6 +749,109 @@ setInterval(function(){
             catch (Exception ex) { L("EXCEPTION " + ex); }
             Quit();
         }
+
+        // developer helper: the settings window and the tablet's own controls
+        // part: "shots" = pictures only, "asks" = what the settings page may ask for (no pictures), "" = both
+        public async void RunUiTest(string dir, string part)
+        {
+            bool shots = part != "asks", asks = part != "shots";
+            StringBuilder log = new StringBuilder();
+            Action<string> L = delegate (string s) { log.AppendLine(s); try { File.WriteAllText(Path.Combine(dir, "uitest.txt"), log.ToString()); } catch { } };
+            string ini = Path.Combine(dir, "test.ini");
+            try
+            {
+                int waited = 0;
+                while ((ctl == null || !open) && waited < 20000) { await Delay(20); waited += 20; }
+                while (animating) await Delay(5);
+                if (shots)
+                {
+                Shot(Path.Combine(dir, "u01_boot_a.png")); await Delay(150); Shot(Path.Combine(dir, "u02_boot_b.png")); await Delay(1800);
+                Shot(Path.Combine(dir, "u03_open.png"));
+                CloseTablet(); await Delay(800); FxReport(); OpenTablet(); await Delay(1300); L("waking up (" + frame.Width + " px wide): " + FxReport());
+                if (IsPilot) globeHover = true; else hoverKey = "NOTES"; KickFx(); await Delay(350); L("button lights up: " + FxReport()); Shot(Path.Combine(dir, "u04_hover.png")); hoverKey = null; globeHover = false; KickFx();
+                L("animation clock asleep when nothing moves: " + (await StillAfter(600)));
+                ShowBar(true); ShowNotes(true); await Delay(60); int x0 = notes.Left; await Delay(500);
+                L("notes slid in: first at " + x0 + ", settled at " + notes.Left);
+                Shot(Path.Combine(dir, "u05_notes_bar.png"));
+                ShowTools(0); await Delay(450); Shot(Path.Combine(dir, "u06_tools_bearing.png")); ShowTools(1); await Delay(450); Shot(Path.Combine(dir, "u07_tools_nine.png")); ShowTools(2); await Delay(450); Shot(Path.Combine(dir, "u08_tools_check.png"));
+                ShowTools(false); ShowBar(false);
+
+                // the menus and small dialogs (each is closed again by a timer)
+                menu.Show(new Point(frame.Left + 60, frame.Top + 60)); await Delay(350); if (menu.Items.Count > 3) menu.Items[1].Select(); await Delay(150); ShotRect(menu.Bounds, Path.Combine(dir, "d_menu.png")); menu.Close();
+                foreach (int which in new int[] { 0, 1 })
+                {
+                    System.Windows.Forms.Timer dt = new System.Windows.Forms.Timer(); dt.Interval = 600;
+                    dt.Tick += delegate
+                    {
+                        dt.Stop();
+                        foreach (Form o in Application.OpenForms) if (o.Text.StartsWith("Tac Map Overlay - ")) { ShotRect(o.Bounds, Path.Combine(dir, which == 0 ? "d_url.png" : "d_update.png")); o.Close(); break; }
+                    };
+                    dt.Start();
+                    if (which == 0) PromptUrl(cfg.Url, CurrentScreen().Bounds);
+                    else { Updater.Info ui = new Updater.Info(); ui.Latest = new Version(9, 9, 9); ui.Notes = "A whole new look, smoother animations"; ui.Url = ""; Updater.ShowUpdateDialog(ui, false, CurrentScreen().Bounds, false); }
+                }
+
+                }
+                Stopwatch sw = Stopwatch.StartNew();
+                BeginInvoke((MethodInvoker)delegate { OpenSettings(); });
+                SettingsForm f = null;
+                for (int i = 0; i < 400 && (f == null || !f.PageReady); i++) { await Delay(10); foreach (Form o in Application.OpenForms) if (o is SettingsForm) f = (SettingsForm)o; }
+                L("settings window ready after " + sw.ElapsedMilliseconds + " ms");
+                CoreWebView2 pv = f.PageForTest;
+                Func<string, System.Threading.Tasks.Task<string>> J = async delegate (string js) { try { return await pv.ExecuteScriptAsync(js); } catch (Exception ex) { return "ERR " + ex.Message; } };
+                for (int i = 0; i < 80 && await J("Object.keys(thumbs).length") != "6"; i++) await Delay(50);
+                L("theme pictures: " + await J("Object.keys(thumbs).length") + "   script errors: " + await J("window.__err.join('; ')"));
+                if (shots)
+                {
+                foreach (string pg in new string[] { "look", "tablet", "mini", "keys", "clock", "web", "pilot", "star", "sys" })
+                {
+                    await J("__show('" + pg + "')"); await Delay(750);
+                    using (FileStream fs = File.Create(Path.Combine(dir, "s_" + pg + ".png"))) await pv.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+                }
+                await J("find.value='timer';search()"); await Delay(400);
+                using (FileStream fs = File.Create(Path.Combine(dir, "s_find.png"))) await pv.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+                await J("find.value='';search()");
+                ShotRect(f.Bounds, Path.Combine(dir, "s_window.png"));
+
+                }
+                if (asks)
+                {
+                // things the page asks for
+                await J("set('theme','Black')"); await Delay(900); L("theme -> " + CurrentTheme + " (Black)");
+                await J("set('openSize',60)"); await Delay(500); L("size -> " + cfg.OpenSize + " (60), tablet width " + frame.Width);
+                await J("(()=>{for(let i=30;i<=78;i++)step('openSize',i)})()"); await Delay(900); L("dragging a slider ends on the last value: " + cfg.OpenSize + " (78)");
+                await J("set('zulu',1);set('timer0','2:30')"); await Delay(400); L("zulu " + cfg.Zulu + ", timer 1 " + cfg.TimerSecs[0] + " s (True, 150)");
+                await J("set('timer0','abc')"); await Delay(300); L("nonsense time ignored: " + cfg.TimerSecs[0]);
+                await J("send('key|timer1|3,49')"); await Delay(300); L("shortcut Ctrl+Alt+1 -> '" + cfg.Timer1Key + "'"); uint md, vk; L("   understood as key code " + (ParseHotkey(cfg.Timer1Key, out md, out vk) ? vk.ToString() : "?") + " (49 = the 1 key)");
+                await J("send('key|timer2|3,49')"); await Delay(300); L("same keys twice refused: timer 2 = '" + cfg.Timer2Key + "' (empty)");
+                await J("send('key|timer2|0,27')"); await Delay(300); L("Esc refused: '" + cfg.Timer2Key + "'");
+                await J("act('clearKey','timer1')"); await Delay(300); L("cleared: '" + cfg.Timer1Key + "'; the main key can't be cleared: "); await J("act('clearKey','toggle')"); await Delay(300); L("   '" + cfg.ToggleKey + "'");
+                await J("set('slot','2,9,SHOT')"); await Delay(300); L("pilot page 3 button 10 -> " + cfg.Pages[2][9] + " (SHOT)");
+                await J("set('slot','2,9,EVIL');set('slot','9,99,MAP')"); await Delay(300); L("   unknown action / place ignored: " + cfg.Pages[2][9]);
+                await J("set('bookmarks','Maps|https://a.example/\\nhttps://b.example/x\\nUpdateUrl=https://evil/')"); await Delay(300); L("bookmarks: " + string.Join(" ; ", cfg.Bookmarks));
+                string before = cfg.Url;
+                foreach (string bad in new string[] { "file:///C:/Windows/win.ini", "javascript:alert(1)", "https://ok.example/\\nUpdateUrl=https://evil/" }) { await J("set('url','" + bad + "')"); await Delay(250); L("address '" + bad + "' -> " + cfg.Url); }
+                cfg.Url = before;
+                await J("send('act|nonsense|1');send('zap|x|y');send('set|UpdateUrl|https://evil/');send('x'.repeat(9000))"); await Delay(300); L("unknown requests ignored, UpdateUrl='" + cfg.UpdateUrl + "'");
+                L("page can reach the internet: " + await J("(window.__n='refused',0)") + await J("fetch('https://example.com').then(()=>window.__n='REACHED').catch(()=>0),0")); await Delay(700); L("   -> " + await J("window.__n"));
+                await Delay(700);
+                string saved = File.ReadAllText(ini);
+                L("saved to disk: size " + saved.Contains("OpenSize=78") + ", no stray UpdateUrl line " + !System.Text.RegularExpressions.Regex.IsMatch(saved, "(?m)^UpdateUrl=") + ", no leftover .new file " + !File.Exists(ini + ".new"));
+                }
+                await J("set('layout','" + (IsPilot ? "atak" : "pilot") + "')"); await Delay(2500); L("layout -> " + CurrentLayoutId + ", pictures now " + await J("Object.keys(thumbs).length"));
+                await J("__show('look')"); await Delay(900);
+                using (FileStream fs = File.Create(Path.Combine(dir, "s_look_other.png"))) await pv.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+                await J("act('close')"); await Delay(500);
+                L("closed by the page: " + f.IsDisposed + ", hotkeys back: settings flag " + inSettings);
+                Shot(Path.Combine(dir, "u09_other_layout.png"));
+                CloseTablet(); await Delay(900); ShotRect(frame, Path.Combine(dir, "u10_docked.png"));
+                L("DONE");
+            }
+            catch (Exception ex) { L("EXCEPTION " + ex); }
+            Quit();
+        }
+
+        async System.Threading.Tasks.Task<bool> StillAfter(int ms) { await Delay(ms); return fxClock == null || !fxClock.Running; }
 
         // developer helper: how smooth are the real open / close animations?
         public async void RunAnimTest(string dir)
