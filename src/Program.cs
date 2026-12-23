@@ -104,8 +104,9 @@ namespace TacOverlay
 
     class Config
     {
-        public const string DefaultUrl = "https://jsoc-tacmap.onrender.com/";
-        const string OldDefaultUrl = "https://jsoctacmap-544084018891.us-east1.run.app";   // the previous home page (moved to the new address)
+        public const string DefaultUrl = "https://map.jsocbrm5.com/";
+        // where the tac map used to live (anyone still on one of these is taken to the new address)
+        static readonly string[] OldHosts = { "jsoc-tacmap.onrender.com", "jsoctacmap-544084018891.us-east1.run.app" };
         public string Url = DefaultUrl;        public string ToggleKey = "Ctrl+F1";  // open / close the tablet
         public string SizeKey = "Ctrl+F8";    // cycle tablet size
         public string OpacityKey = "Ctrl+F9"; // cycle transparency
@@ -264,8 +265,20 @@ namespace TacOverlay
                 }
             }
             // the tac map moved: anyone still on the old default address is taken to the new one (a custom address is left alone)
-            if (c.Url.Trim().TrimEnd('/').Equals(OldDefaultUrl, StringComparison.OrdinalIgnoreCase)) c.Url = DefaultUrl;
+            c.Url = MoveToNewHome(c.Url);
             return c;
+        }
+
+        // An address on one of the old tac map hosts -> the same page (room link included) on the new one. Anything else is returned as it is.
+        public static string MoveToNewHome(string url)
+        {
+            string s = (url ?? "").Trim();
+            Uri u;
+            if (!Uri.TryCreate(s.IndexOf("://", StringComparison.Ordinal) < 0 ? "https://" + s : s, UriKind.Absolute, out u)) return url;
+            if (u.Scheme != "https" && u.Scheme != "http") return url;
+            foreach (string h in OldHosts)
+                if (u.Host.Equals(h, StringComparison.OrdinalIgnoreCase)) return DefaultUrl.TrimEnd('/') + u.PathAndQuery;
+            return url;
         }
 
         public void Save(string path)
