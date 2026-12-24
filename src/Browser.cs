@@ -286,24 +286,34 @@ namespace TacOverlay
             st.IsGeneralAutofillEnabled = false;
             st.IsReputationCheckingRequired = true;  // Microsoft SmartScreen: warns about phishing / malware sites
 
-            // --- address bar ---
+            // --- address bar (made once; the page engine behind it can be shut down and started again) ---
+            if (bar == null) MakeBar();
+            SetupPageRules(wv);
+            await RegisterScripts();
+            ApplyLayoutToPage();
+        }
+
+        void MakeBar()
+        {
             bar = new BrowserBar();
             bar.Visible = false;
             webHost.Controls.Add(bar);
             bar.Go += delegate (string text) { NavigateTyped(text); };
             bar.FocusPage += delegate { FocusPageNow(); };
-            bar.Back.Click += delegate { if (wv.CanGoBack) wv.GoBack(); FocusPageNow(); };
-            bar.Fwd.Click += delegate { if (wv.CanGoForward) wv.GoForward(); FocusPageNow(); };
-            bar.Reload.Click += delegate { if (loadingNow) wv.Stop(); else wv.Reload(); FocusPageNow(); };
-            bar.Home.Click += delegate { NavigateConfigured(); FocusPageNow(); };
+            bar.Back.Click += delegate { if (ctl != null && ctl.CoreWebView2.CanGoBack) ctl.CoreWebView2.GoBack(); FocusPageNow(); };
+            bar.Fwd.Click += delegate { if (ctl != null && ctl.CoreWebView2.CanGoForward) ctl.CoreWebView2.GoForward(); FocusPageNow(); };
+            bar.Reload.Click += delegate { if (ctl != null) { if (loadingNow) ctl.CoreWebView2.Stop(); else ctl.CoreWebView2.Reload(); } FocusPageNow(); };
+            bar.Home.Click += delegate { if (ctl != null) NavigateConfigured(); FocusPageNow(); };
             bar.Ads.Click += delegate { SetAdBlock(!cfg.AdBlock); };
             bar.CloseBtn.Click += delegate { ShowBar(false); };
             bar.SetAds(cfg.AdBlock, blocked);
             barTimer = new System.Windows.Forms.Timer();
             barTimer.Interval = 600;
             barTimer.Tick += delegate { if (barVisible && blocked != lastBlockedShown) { lastBlockedShown = blocked; bar.SetAds(cfg.AdBlock, blocked); } };
-            barTimer.Start();
+        }
 
+        void SetupPageRules(CoreWebView2 wv)
+        {
             // --- navigation rules ---
             wv.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
             {
@@ -375,7 +385,7 @@ namespace TacOverlay
                     BeginInvoke((MethodInvoker)delegate { try { wv.Reload(); } catch { } });
                 }
                 else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
-                    BeginInvoke((MethodInvoker)delegate { try { tray.ShowBalloonTip(5000, "Tac Map Overlay", "The page engine stopped. Quit from the tray icon and start the app again.", ToolTipIcon.Warning); } catch { } });
+                    BeginInvoke((MethodInvoker)delegate { if (ctl != null && ctl.CoreWebView2 == wv) EngineLost(); });
             };
             // Ctrl+L = jump to the address bar
             ctl.AcceleratorKeyPressed += delegate (object s, CoreWebView2AcceleratorKeyPressedEventArgs e)
@@ -399,9 +409,6 @@ namespace TacOverlay
                     blocked++;
                 }
             };
-
-            await RegisterScripts();
-            ApplyLayoutToPage();
         }
 
         bool loadingNow;
@@ -554,6 +561,7 @@ setInterval(function(){
         {
             if (bar == null) return;
             barVisible = show;
+            if (show) barTimer.Start(); else barTimer.Stop();
             if (webShown) PositionWeb();
             RenderState(true);
             if (show)
@@ -626,7 +634,7 @@ setInterval(function(){
             int pl = inset ? m + rightInset : 0, pr = inset ? m + rightInset : 0;
             int pt = pageTop > 0 ? pageTop : (inset ? m + topInset : 0), pb = inset ? m + botInset : 0;
             int pageRight = rp != null ? pageW : w - pr;
-            ctl.Bounds = new Rectangle(pl, pt, Math.Max(10, pageRight - pl), Math.Max(10, h - pt - pb));
+            if (ctl != null) ctl.Bounds = new Rectangle(pl, pt, Math.Max(10, pageRight - pl), Math.Max(10, h - pt - pb));
         }
 
         // ---------- developer self-test (--selftest <folder>) ----------

@@ -1,4 +1,4 @@
-# Makes simple stand-in pictures for any of assets\device.png, mfd.png, emblem.png, icon.ico that are missing, so the project
+# Makes simple stand-in pictures for any of assets\device.png, mfd.png, emblem.png, icon.ico, nive.jpg that are missing, so the project
 # can be built from the public source without the third-party photos used in the official releases.
 # (build.ps1 calls this automatically. Drop your own pictures into assets\ to replace the stand-ins.)
 param([string]$Root = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)))
@@ -63,6 +63,17 @@ if (-not (Test-Path $emb)) {
     $pen.Width = 10; $g.DrawLine($pen, 128, 14, 128, 242); $g.DrawLine($pen, 14, 128, 242, 128); $pen.Dispose()
     $g.Dispose(); $bmp.Save($emb, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
     Write-Host "made stand-in assets\emblem.png"
+}
+
+# ---- the face in the game: a plain cartoon face ----
+$nv = Join-Path $assets 'nive.jpg'
+if (-not (Test-Path $nv)) {
+    $bmp = New-Object System.Drawing.Bitmap 128, 128
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.Clear((C 214 164 128))
+    $ink = New-Object System.Drawing.SolidBrush (C 40 28 24)
+    $g.FillEllipse($ink, 36, 48, 14, 16); $g.FillEllipse($ink, 78, 48, 14, 16); $g.FillRectangle($ink, 40, 84, 48, 8); $ink.Dispose()
+    $g.Dispose(); $bmp.Save($nv, [System.Drawing.Imaging.ImageFormat]::Jpeg); $bmp.Dispose()
+    Write-Host "made stand-in assets\nive.jpg"
 }
 
 # ---- icon.ico (PNG-compressed icon with 6 sizes, built from emblem.png) ----

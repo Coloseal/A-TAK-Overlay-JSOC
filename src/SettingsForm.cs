@@ -163,7 +163,7 @@ namespace TacOverlay
             P("panel", Json.B(cfg.ShowPanel)); P("beep", Json.B(cfg.AlertBeep)); P("zulu", Json.B(cfg.Zulu)); P("labels", Json.B(cfg.ShowLabels)); P("inset", Json.B(cfg.LabelInset));
             P("timers", Json.A(Array.ConvertAll(cfg.TimerSecs, delegate (int s) { return OverlayForm.DurationText(s); })));
             P("ads", Json.B(owner.AdBlockOn)); P("https", Json.B(cfg.HttpsOnly)); P("url", Json.S(cfg.Url)); P("blocked", owner.BlockedCount.ToString());
-            P("gameOnly", Json.B(cfg.GameOnly)); P("gameVolume", cfg.GameVolume.ToString()); P("gameMuted", Json.B(cfg.GameMuted)); P("gameBest", cfg.GameBest.ToString());
+            P("sleep", Json.B(cfg.SleepWhenMinimized)); P("gameOnly", Json.B(cfg.GameOnly)); P("gameVolume", cfg.GameVolume.ToString()); P("gameMuted", Json.B(cfg.GameMuted)); P("gameBest", cfg.GameBest.ToString());
             P("bookmarks", Json.A(cfg.Bookmarks)); P("presets", "[" + string.Join(",", Array.ConvertAll(cfg.Presets, delegate (string s) { return Json.B(s.Length > 0); })) + "]");
             P("pages", "[" + string.Join(",", Array.ConvertAll(cfg.Pages, delegate (string[] pg) { return Json.A(pg); })) + "]");
             P("actions", "[" + string.Join(",", Array.ConvertAll(OverlayForm.ActionList, delegate (string[] a) { return Json.A(a); })) + "]");
@@ -253,6 +253,7 @@ namespace TacOverlay
                     return true;
                 case "ads": owner.SetAdBlock(on); return false;
                 case "https": owner.SetHttpsOnly(on); return false;
+                case "sleep": owner.SetSleep(on); return false;
                 case "gameOnly": owner.SetGameOnly(on); return false;
                 case "gameVolume": cfg.GameVolume = Math.Max(0, Math.Min(100, n)); owner.SaveSoon(); return false;
                 case "gameMuted": cfg.GameMuted = on; owner.SaveSoon(); return false;

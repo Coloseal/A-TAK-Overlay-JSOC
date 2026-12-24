@@ -32,9 +32,19 @@ function Get-WebView2Dlls {
 Get-WebView2Dlls
 
 # The official releases use photos that are not in the public source. If any picture is missing, make simple stand-ins.
-foreach ($a in 'device.png', 'mfd.png', 'emblem.png', 'icon.ico') {
+foreach ($a in 'device.png', 'mfd.png', 'emblem.png', 'icon.ico', 'nive.jpg') {
     if (-not (Test-Path (Join-Path $root "assets\$a"))) { & "$root\tools\make-placeholder-art.ps1" -Root $root; break }
 }
+
+# The game: join its source files into the one page that goes inside the program.
+$obj = Join-Path $root 'obj'
+New-Item -ItemType Directory -Force $obj | Out-Null
+$utf8 = New-Object Text.UTF8Encoding $false
+$js = ('engine', 'tex', 'soldier', 'world', 'jeep', 'game' | ForEach-Object { [IO.File]::ReadAllText("$root\src\game\$_.js", $utf8) }) -join "`n"
+$js = $js.Replace('/*{{jokes}}*/', [IO.File]::ReadAllText("$root\src\game\jokes.js", $utf8))
+$page = [IO.File]::ReadAllText("$root\src\game\page.html", $utf8)
+$page = $page.Replace('{{nive}}', [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\assets\nive.jpg"))).Replace('{{scripts}}', $js)
+[IO.File]::WriteAllText("$obj\game.html", $page, $utf8)
 
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /unsafe `
     /out:"$dist\TacOverlay.exe" `
@@ -44,9 +54,10 @@ foreach ($a in 'device.png', 'mfd.png', 'emblem.png', 'icon.ico') {
     /resource:"$root\assets\emblem.png,TacOverlay.emblem.png" `
     /resource:"$root\assets\mfd.png,TacOverlay.mfd.png" `
     /resource:"$root\src\settings.html,TacOverlay.settings.html" `
+    /resource:"$obj\game.html,TacOverlay.game.html" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:"$lib\Microsoft.Web.WebView2.Core.dll" `
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Xaml.dll /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll" /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\PresentationCore.dll" `
-    "$root\src\Program.cs" "$root\src\Themes.cs" "$root\src\SettingsForm.cs" "$root\src\Updater.cs" "$root\src\Browser.cs" "$root\src\Panels.cs" "$root\src\Tools.cs" "$root\src\Ui.cs"
+    "$root\src\Program.cs" "$root\src\Themes.cs" "$root\src\SettingsForm.cs" "$root\src\Updater.cs" "$root\src\Browser.cs" "$root\src\Panels.cs" "$root\src\Tools.cs" "$root\src\Ui.cs" "$root\src\Sleep.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 Copy-Item "$lib\*.dll" $dist -Force

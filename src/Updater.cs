@@ -31,7 +31,7 @@ namespace TacOverlay
     static class Updater
     {
         // Bump this every time you release a new exe (and rebuild).
-        public const string Version = "1.3.1";
+        public const string Version = "1.4.0";
 
         // Address of the update info file. Set this once the file is hosted (e.g. a raw GitHub URL).
         // Empty = update checking is switched off.
@@ -107,7 +107,7 @@ namespace TacOverlay
             {
                 string dir = AppDomain.CurrentDomain.BaseDirectory;
                 string[] own = { Path.GetFileName(Application.ExecutablePath), "TacOverlay.exe", "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll",
-                                 "LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "PRIVACY-AND-SECURITY.txt", "enrique.mp3", "enrique-slowed.mp3", "fnaf2-ambience.mp3" };
+                                 "LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "PRIVACY-AND-SECURITY.txt", "enrique.mp3", "enrique-slowed.mp3", "fnaf2-ambience.mp3", "nive-start-1.mp3", "nive-start-2.mp3", "nive-start-3.mp3", "nive-start-4.mp3", "nive-start-5.mp3", "nive-start-6.mp3" };
                 foreach (string folder in new string[] { dir, Path.Combine(dir, "sounds") })
                 {
                     if (!Directory.Exists(folder)) continue;
@@ -117,6 +117,11 @@ namespace TacOverlay
                         try { File.Delete(f); } catch { }
                     }
                 }
+                // songs that an update replaced (this folder only ever holds the update's own songs)
+                string songs = Path.Combine(Path.Combine(dir, "sounds"), "music");
+                if (Directory.Exists(songs))
+                    foreach (string f in Directory.GetFiles(songs, "*.old"))
+                        if (f.IndexOf(".mp3.", StringComparison.OrdinalIgnoreCase) > 0 || Path.GetFileName(f).StartsWith("playlist.txt.", StringComparison.OrdinalIgnoreCase)) try { File.Delete(f); } catch { }
             }
             catch { }
         }

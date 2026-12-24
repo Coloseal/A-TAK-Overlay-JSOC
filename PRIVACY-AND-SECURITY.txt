@@ -49,7 +49,8 @@ THE BUILT-IN GAME
 -----------------
 The game panel runs in its own locked page with no internet access at all: it cannot open web addresses, download
 anything or ask for permissions. Its sound files are read from a "sounds" folder next to the program or in
-%LocalAppData%\TacOverlay\sounds and played inside that locked page. Your best score and the volume are kept in
+%LocalAppData%\TacOverlay\sounds and played inside that locked page. Songs come with the normal updates; the game never fetches
+any by itself. Your best score and the volume are kept in
 TacOverlay.ini.
 
 WHY WINDOWS MAY SHOW A WARNING

@@ -28,6 +28,13 @@ foreach ($f in 'TacOverlay.exe', 'Microsoft.Web.WebView2.Core.dll', 'WebView2Loa
 }
 # optional sound effects for the game panel (assets\sounds\*.mp3 -> sounds\ next to the program)
 if (Test-Path "$root\assets\sounds") { Copy-Item "$root\assets\sounds" "$stage\sounds" -Recurse }
+# the songs in the project's "music" folder on GitHub (see music\README.txt): sounds\music next to the program
+$songs = @(& "$root\tools\get-music.ps1")
+New-Item -ItemType Directory "$stage\sounds\music" -Force | Out-Null
+foreach ($s in $songs) { Copy-Item -LiteralPath (Join-Path "$root\music" $s) "$stage\sounds\music" }
+# always written, even when empty: it is what stops songs of an earlier update that are no longer wanted
+[IO.File]::WriteAllLines("$stage\sounds\music\playlist.txt", [string[]]$songs, (New-Object Text.UTF8Encoding($false)))
+Write-Host "Songs in this update: $($songs.Count)"
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
 Remove-Item $stage -Recurse -Force
 

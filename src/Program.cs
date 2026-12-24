@@ -154,6 +154,7 @@ namespace TacOverlay
         public bool AlertBeep = true;         // beep when a timer ends
         public bool Zulu = false;             // clock shows UTC instead of local time
         public int[] TimerSecs = new int[] { 60, 300, 600, 900 };   // the four timer presets, in seconds
+        public bool SleepWhenMinimized = true;   // minimized: freeze the page, then shut the page engine down
         public bool GameOnly = false;         // hide the tablet / live view unless the game window is in front
         public string GameProcess = "RobloxPlayerBeta";
         public string[] Bookmarks = new string[6] { "", "", "", "", "", "" };   // "name|address" for the BM buttons
@@ -246,6 +247,7 @@ namespace TacOverlay
                                 if (int.TryParse(parts[ti].Trim(), out n)) c.TimerSecs[ti] = Math.Max(1, Math.Min(86399, n));
                             break;
                         }
+                    case "sleepwhenminimized": c.SleepWhenMinimized = v.ToLowerInvariant() != "false"; break;
                     case "gameonly": c.GameOnly = v.ToLowerInvariant() == "true"; break;
                     case "gameprocess": if (v.Length > 0) c.GameProcess = v; break;
                     default:
@@ -340,6 +342,8 @@ namespace TacOverlay
             sb.AppendLine("AlertBeep=" + (AlertBeep ? "true" : "false"));
             sb.AppendLine("Zulu=" + (Zulu ? "true" : "false"));
             sb.AppendLine("Timers=" + string.Join(",", Array.ConvertAll(TimerSecs, delegate (int s) { return s.ToString(); })));
+            sb.AppendLine("; Minimized: stop the page and free its memory (false = keep the page running in the background)");
+            sb.AppendLine("SleepWhenMinimized=" + (SleepWhenMinimized ? "true" : "false"));
             sb.AppendLine("; Game-aware: hide the tablet / live view unless this program is in front (GameOnly=true)");
             sb.AppendLine("GameOnly=" + (GameOnly ? "true" : "false"));
             sb.AppendLine("GameProcess=" + GameProcess);
@@ -447,6 +451,17 @@ namespace TacOverlay
                 return cp;
             }
         }
+
+        // a short message on the dark screen, for the moment before the page is there
+        string note = "";
+        public string Note { get { return note; } set { note = value; Invalidate(); } }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (note.Length > 0)
+                using (Font f = new Font("Segoe UI Semibold", Math.Max(10f, ClientSize.Width / 80f), FontStyle.Regular, GraphicsUnit.Pixel))
+                    TextRenderer.DrawText(e.Graphics, note, f, ClientRectangle, Color.FromArgb(150, 170, 140), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+        }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); if (note.Length > 0) Invalidate(); }
 
         protected override bool ShowWithoutActivation { get { return true; } }
     }
@@ -1120,7 +1135,7 @@ namespace TacOverlay
         // ---------- the page window ----------
         void PositionWeb()
         {
-            if (webHost == null || ctl == null) return;
+            if (webHost == null) return;
             double sc = frame.Width / (double)ImgW;
             int m = Math.Max(2, (int)Math.Round(3 * sc));   // tuck a few pixels under the frame so there is no gap
             int x = frame.Left + (int)Math.Round(HoleRect.X * sc) - m, y = frame.Top + (int)Math.Round(HoleRect.Y * sc) - m;
@@ -1129,17 +1144,17 @@ namespace TacOverlay
             Native.SetWindowRgn(webHost.Handle, Native.CreateRoundRectRgn(0, 0, w + 1, h + 1, (int)((HoleRadius * sc + m) * 2), (int)((HoleRadius * sc + m) * 2)), true);
             LayoutBar(sc, m, w, h);   // address bar on top (if shown) and the page below it
             // Lay the page out as if the screen were PageWidth CSS pixels wide, then scale it to fit.
-            if (cfg.PageWidth > 0) ctl.ZoomFactor = Math.Max(0.25, Math.Min(3.0, (HoleRect.Width * sc) / cfg.PageWidth));
+            if (cfg.PageWidth > 0 && ctl != null) ctl.ZoomFactor = Math.Max(0.25, Math.Min(3.0, (HoleRect.Width * sc) / cfg.PageWidth));
         }
 
         void ShowWeb()
         {
-            if (webHost == null || ctl == null) return;
+            if (webHost == null) return;
             PositionWeb();
             SetWebMemory(false);
             Native.ShowWindow(webHost.Handle, Native.SW_SHOWNOACTIVATE);
             Native.SetWindowPos(webHost.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            ctl.IsVisible = true;
+            if (ctl != null) ctl.IsVisible = true;   // (still starting up again: the screen says so, the page follows)
             webShown = true;
             RaiseBezel();
         }
@@ -1221,6 +1236,7 @@ namespace TacOverlay
             dockTimer.Interval = 500;
             dockTimer.Tick += delegate
             {
+                IdleTick();   // go to sleep when nothing needs the page (Sleep.cs)
                 if (cfg.GameOnly && !open && !animating) ApplyGameVisibility();
                 else if (gameHidden && (open || !cfg.GameOnly)) RestoreFromGameHidden();
                 if (gameHidden) return;
@@ -1250,18 +1266,7 @@ namespace TacOverlay
         {
             try
             {
-                string dataDir = Environment.GetEnvironmentVariable("TACOVERLAY_DATA");   // (tests keep their browser data elsewhere)
-                if (string.IsNullOrEmpty(dataDir)) dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TacOverlay");
-                string ud = Path.Combine(dataDir, "WebView2");
-                CoreWebView2EnvironmentOptions opts = new CoreWebView2EnvironmentOptions();
-                try { opts.EnableTrackingPrevention = true; } catch { }
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, ud, opts);
-                ctl = await env.CreateCoreWebView2ControllerAsync(webHost.Handle);
-                ctl.DefaultBackgroundColor = Color.Black;
-                ctl.IsVisible = false;
-                CoreWebView2 wv = ctl.CoreWebView2;
-                try { browserPid = (uint)wv.BrowserProcessId; } catch { }
-                SetupBrowser(env, wv);   // security rules, ad blocking, address bar (Browser.cs)
+                await StartEngine();     // (Sleep.cs)
                 NavigateConfigured();
                 if (cfg.ShowOnStart || showOnFirstRun) OpenTablet();
                 else if (cfg.LiveMini) ShowLive();   // started minimized with the live view switched on
@@ -1318,6 +1323,7 @@ namespace TacOverlay
         {
             if (animating && animDir > 0) return;
             if (open && !animating) return;
+            WakeEngine();
 
             if (!(animating && animDir < 0))
             {
@@ -1555,6 +1561,7 @@ namespace TacOverlay
             if (u.Length > 1000 || !Uri.TryCreate(u, UriKind.Absolute, out parsed) || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host.Length == 0) return "That isn't a web address";
             cfg.Url = u;
             SaveState();
+            sleepUrl = null;
             if (ctl != null) { HomeChanged(); NavigateConfigured(); }
             return null;
         }
@@ -1791,6 +1798,7 @@ namespace TacOverlay
         {
             if (inSettings || animating) return;
             inSettings = true;
+            WakeEngine();   // the settings page uses the same engine
             for (int i = 1; i <= HK_LAST; i++) Native.UnregisterHotKey(Handle, i); // so the key boxes can capture them
             if (grabbed) Native.ClipCursor(IntPtr.Zero);                      // free the mouse so the dialog is reachable
             bool quit = false, moveLive = false;
@@ -1926,6 +1934,7 @@ namespace TacOverlay
             if (u == null) return;
             cfg.Url = u;
             SaveState();
+            sleepUrl = null;
             if (ctl != null) { HomeChanged(); NavigateConfigured(); }
         }
 
@@ -2386,6 +2395,29 @@ namespace TacOverlay
             }
 
             // developer helper: open the game panel, check its size / keys / rules, and save pictures (see Tools.cs)
+            if (args.Length >= 2 && args[0] == "--sleeptest")
+            {
+                Directory.CreateDirectory(args[1]);
+                Native.SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Program.TestMode = true;
+                string gameDir = args[1];
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                Application.ThreadException += delegate (object s, System.Threading.ThreadExceptionEventArgs e) { try { File.AppendAllText(Path.Combine(gameDir, "crash.txt"), "THREAD: " + e.Exception + "\r\n"); } catch { } };
+                Config gc = new Config();
+                gc.LockMouse = false; gc.Animate = false; gc.AlertBeep = false;  gc.GameVolume = 4;   // hardly audible
+                gc.ToggleKey = Program.TestKey(2); gc.SizeKey = Program.TestKey(1); gc.OpacityKey = Program.TestKey(0);
+                gc.PeekKey = gc.NotesKey = gc.LiveKey = gc.DragKey = gc.Timer1Key = gc.Timer2Key = gc.StopwatchKey = "";
+                if (args.Length >= 3) gc.Layout = Layouts.Get(args[2]).Id;
+                if (Screen.AllScreens.Length > 1) gc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
+                OverlayForm gf = new OverlayForm(gc, "");
+                gf.Init(true);
+                gf.RunSleepTest(args[1]);
+                Application.Run();
+                return;
+            }
+
             if (args.Length >= 2 && args[0] == "--gametest")
             {
                 Directory.CreateDirectory(args[1]);

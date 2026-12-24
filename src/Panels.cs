@@ -939,7 +939,7 @@ namespace TacOverlay
             {
                 // minimized right now: switch what is showing in the corner
                 dockRect = ComputeDockRect();
-                if (on) { if (ctl != null) ShowLive(); }
+                if (on) { WakeEngine(); if (ctl != null) ShowLive(); }
                 else
                 {
                     liveDrag = false;
