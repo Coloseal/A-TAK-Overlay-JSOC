@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The page behind the GAME button: pick one of the two games. It tells the app "play:1" or "play:2" and nothing else. -->
+<!-- The page behind the GAME button: pick one of the three games. It tells the app "play:1", "play:2" or "play:3" and nothing else. -->
 <html lang="en"><head><meta charset="utf-8"><title>Games</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>
@@ -14,7 +14,9 @@ span{position:absolute;left:14px;right:14px;bottom:11px;z-index:1;display:block}
 b{display:block;font-size:clamp(17px,7.4vw,30px);line-height:1.02;font-weight:700;letter-spacing:.01em}
 i{display:flex;justify-content:space-between;gap:8px;font-style:normal;font-size:clamp(11px,3.7vw,15px);margin-top:5px;color:#c4ccba}
 #g2{border-color:#3d2a20}#g2:hover,#g2:focus-visible{border-color:#c8642a}#g2 b{letter-spacing:.14em;color:#efe6da}#g2 i{color:#b09c8c}
-.eye{animation:e 5.2s infinite}@keyframes e{0%,61%,64%,70%,100%{opacity:1}62.5%,67%{opacity:.18}}@media (prefers-reduced-motion:reduce){.eye{animation:none}}
+#g3{border-color:#26352a}#g3:hover,#g3:focus-visible{border-color:#5fae6c}#g3 b{letter-spacing:.14em;color:#e2ebdf}#g3 i{color:#97a897}
+.st{animation:s 3.7s steps(1) infinite}@keyframes s{0%,42%,46%,100%{opacity:1}43%{opacity:.35}45%{opacity:.7}}.hd{transform-origin:160px 62px;animation:h 6.3s steps(1) infinite}@keyframes h{0%,70%,100%{transform:none}71%{transform:rotate(-16deg)}72.5%{transform:rotate(11deg)}74%{transform:rotate(-24deg)}76%{transform:rotate(-7deg)}}
+.eye{animation:e 5.2s infinite}@keyframes e{0%,61%,64%,70%,100%{opacity:1}62.5%,67%{opacity:.18}}@media (prefers-reduced-motion:reduce){.eye,.st,.hd{animation:none}}
 </style></head><body><main>
 <button id="g1"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c4a6b"/><stop offset=".5" stop-color="#d9824a"/><stop offset=".56" stop-color="#f2c07a"/></linearGradient></defs>
 <rect width="320" height="102" fill="url(#s)"/><circle cx="160" cy="92" r="21" fill="#ffe9b4"/><path d="M0 102V74h26V60h22v18h20V50h24v34h20v18zM320 102V70h-24V54h-26v24h-18V62h-22v26h-18v14z" fill="#26303a"/><path d="M0 180V102h320v78z" fill="#3b3a35"/>
@@ -24,9 +26,14 @@ i{display:flex;justify-content:space-between;gap:8px;font-style:normal;font-size
 <rect width="320" height="180" fill="url(#r)"/><path d="M0 180 112 100V58L0 0zM320 180 208 100V58L320 0z" fill="#050403"/><path d="M112 100h96l112 80H0z" fill="#0b0706"/><path d="M112 58h96L320 0H0z" fill="#040303"/>
 <path d="M160 34c-17 0-27 10-28 25l-3 10h8l1 14c-15 5-23 11-25 26l-8 48c-1 10 2 18 6 23h98c4-5 7-13 6-23l-8-48c-2-15-10-21-25-26l1-14h8l-3-10c-1-15-11-25-28-25z" fill="#010101"/>
 <g class="eye"><ellipse cx="160" cy="63" rx="46" ry="26" fill="url(#v)"/><path d="M141 59h38v7c-6 4-32 4-38 0z" fill="#ffc067"/></g></svg><span><b>ROLL CALL</b><i><em style="font-style:normal">Horror. Headphones on.</em><em id="t2" style="font-style:normal"></em></i></span></button>
+<button id="g3"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="w" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#18211a"/><stop offset=".6" stop-color="#090d0a"/><stop offset="1" stop-color="#020302"/></radialGradient><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b1712"/><stop offset="1" stop-color="#160605"/></linearGradient><linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8cf"/><stop offset="1" stop-color="#5d6a60"/></linearGradient></defs>
+<rect width="320" height="180" fill="url(#w)"/><path d="M122 18h76v128h-76z" fill="#0a0d0a"/><path d="M127 23h66v123h-66z" fill="url(#d)"/>
+<g fill="#030302"><path d="M142 88c4-6 10-8 18-8s14 2 18 8l7 58h-50z"/><g class="hd"><path d="M146 44h28v24c0 9-6 15-14 15s-14-6-14-15z"/><path d="M138 45c0-3 3-4 7-5l-2-8c5-6 29-6 34 0l-2 8c4 1 7 2 7 5z"/><path d="M149 55h9v4h-9z" fill="#ffb14a"/></g></g>
+<g class="st"><g fill="#0c100d" stroke="#2a332c" stroke-width="2"><path d="M20 42h72v48H20zM20 94h72v48H20zM228 42h72v48h-72zM228 94h72v48h-72z"/></g><g fill="url(#m)"><path d="M26 48h60v36H26zM234 48h60v36h-60zM26 100h60v36H26z"/></g><path d="M234 100h60v36h-60z" fill="#8b978d"/><g fill="#1b211d"><path d="M26 84l22-20h16l22 20zM48 48h16v16H48zM234 84l16-22h28l16 22zM250 48h28v14h-28zM26 136l26-24h34v24zM60 100h26v12H60z"/></g><path d="M234 104h60v3h-60zM234 113h60v5h-60zM234 124h60v2h-60zM234 131h60v3h-60z" fill="#e3ebe3" opacity=".6"/></g>
+<path d="M0 146h320v34H0z" fill="#060806"/><circle cx="110" cy="84" r="4" fill="#4fe07a"/><circle cx="210" cy="84" r="4" fill="#ff4a34"/></svg><span><b>NIGHT WATCH</b><i><em style="font-style:normal">Horror. Survive until 6 AM.</em><em id="t3" style="font-style:normal"></em></i></span></button>
 </main><script>
 'use strict';const say=n=>{try{window.chrome.webview.postMessage('play:'+n);}catch(e){}},$=q=>document.getElementById(q);
-$('g1').onclick=()=>say(1);$('g2').onclick=()=>say(2);
-addEventListener('keydown',e=>{const a=document.activeElement;if(e.key==='1')say(1);else if(e.key==='2')say(2);else if(/Arrow(Up|Down|Left|Right)/.test(e.key)){(a===$('g1')?$('g2'):$('g1')).focus();e.preventDefault();}});
-window.__gmConfig=o=>{$('t1').textContent=o.best>0?'BEST '+Number(o.best).toLocaleString('en-US'):'';const s=o.save|0,c=s&7,t=s>>24&7;$('t2').textContent=(s>>23&1)?'NIGHTMARE OPEN':t>0&&c>0?'CHAPTER '+c+' / 5':'';window.__gm=1;};
+$('g1').onclick=()=>say(1);$('g2').onclick=()=>say(2);$('g3').onclick=()=>say(3);
+addEventListener('keydown',e=>{const a=document.activeElement;if(e.key==='1')say(1);else if(e.key==='2')say(2);else if(e.key==='3')say(3);else if(/Arrow(Up|Down|Left|Right)/.test(e.key)){const B=['g1','g2','g3'].map($),i=B.indexOf(a),d=/Down|Right/.test(e.key)?1:-1;B[i<0?0:(i+d+3)%3].focus();e.preventDefault();}});
+window.__gmConfig=o=>{$('t1').textContent=o.best>0?'BEST '+Number(o.best).toLocaleString('en-US'):'';const s=o.save|0,c=s&7,t=s>>24&7;$('t2').textContent=(s>>23&1)?'NIGHTMARE OPEN':t>0&&c>0?'CHAPTER '+c+' / 5':'';const w=o.night|0,n=w&7;$('t3').textContent=(w>>6&3)?'NIGHTMARE OPEN':n>0?'NIGHT '+n+' / 5':'';window.__gm=1;};
 </script></body></html>

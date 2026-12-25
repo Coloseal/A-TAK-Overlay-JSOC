@@ -333,7 +333,7 @@ namespace TacOverlay
         public event Action CloseClicked, ReloadClicked, BackClicked, WideClicked;
         readonly Label title = new Label();
         readonly UiButton reload = new UiButton(Ui.Icon.Reload), close = new UiButton(Ui.Icon.Close), back = new UiButton(Ui.Icon.Back), wide = new UiButton(Ui.Icon.Side);
-        static readonly string[] Names = { "Games", "Run Away From Nive", "Roll Call" };
+        static readonly string[] Names = { "Games", "Run Away From Nive", "Roll Call", "Night Watch" };
         int pick;
         readonly ToolTip tips = new ToolTip();
         Font uiFont;
@@ -354,13 +354,13 @@ namespace TacOverlay
             SetGame(0, false);
         }
 
-        // which page is showing: 0 the list of games, 1 the runner, 2 Roll Call (that one can fill the whole screen)
+        // which page is showing: 0 the list of games, 1 the runner, 2 Roll Call, 3 Night Watch (those two can fill the whole screen)
         public void SetGame(int n, bool isWide)
         {
             pick = n;
             title.Text = Names[n];
             back.Visible = reload.Visible = n != 0;
-            wide.Visible = n == 2;
+            wide.Visible = n >= 2;
             wide.Glyph = isWide ? Ui.Icon.Side : Ui.Icon.Full; wide.Invalidate();
             tips.SetToolTip(wide, isWide ? "Make it a side panel" : "Fill the screen");
         }
@@ -374,7 +374,7 @@ namespace TacOverlay
             reload.SetBounds(close.Left - p - bs, p, bs, bs);
             wide.SetBounds(reload.Left - p - bs, p, bs, bs);
             back.SetBounds(p, p, bs, bs);
-            int tl = pick == 0 ? p * 2 : back.Right + p, tr = pick == 0 ? close.Left : (pick == 2 ? wide.Left : reload.Left);
+            int tl = pick == 0 ? p * 2 : back.Right + p, tr = pick == 0 ? close.Left : (pick >= 2 ? wide.Left : reload.Left);
             title.SetBounds(tl, p, Math.Max(10, tr - p - tl), bs);
             viewArea = new Rectangle(0, row, Math.Max(10, w), Math.Max(20, h - row));
         }
@@ -491,6 +491,8 @@ namespace TacOverlay
         public static string PickerHtml { get { return Text("TacOverlay.games.html"); } }
         // Roll Call: a first-person horror game, also written for this app (src\rollcall). Big, so it is not kept in memory.
         public static string RollCallHtml { get { return Text("TacOverlay.rollcall.html"); } }
+        // Night Watch: the same engine, another game (src\nightwatch).
+        public static string NightWatchHtml { get { return Text("TacOverlay.nightwatch.html"); } }
 
         static string Text(string name)
         {
@@ -504,13 +506,13 @@ namespace TacOverlay
         GamePanel game;
         CoreWebView2Controller gameCtl;
         bool gameVisible, gameCreating, gameInternalNav, gameLoaded;
-        int gamePick;              // what the game panel shows: 0 the list of games, 1 the runner, 2 Roll Call
+        int gamePick;              // what the game panel shows: 0 the list of games, 1 the runner, 2 Roll Call, 3 Night Watch
         bool gameHeld;             // a game is waiting, paused and frozen, while the tablet is minimized or something else is on screen
         bool gameBack;             // ...and it comes back by itself when the tablet is opened again
         long gameHeldAt; bool gameFreezing;
-        bool gameWide = true;      // Roll Call fills the whole screen (its button turns it into a side panel)
+        bool gameWide = true;      // Roll Call and Night Watch fill the whole screen (a button turns them into a side panel)
         int testPick = 1;          // (the developer tests open this one directly)
-        bool GameFills { get { return gameVisible && gamePick == 2 && gameWide; } }
+        bool GameFills { get { return gameVisible && gamePick >= 2 && gameWide; } }
 
         void InitGame()
         {
@@ -533,7 +535,7 @@ namespace TacOverlay
         // Another page in the game panel: the list, or one of the games.
         void PickGame(int n)
         {
-            if (!gameVisible || n < 0 || n > 2) return;
+            if (!gameVisible || n < 0 || n > 3) return;
             gamePick = n;
             game.SetGame(n, gameWide);
             if (webShown) PositionWeb();
@@ -626,7 +628,7 @@ namespace TacOverlay
             {
                 gameInternalNav = true;
                 gameLoaded = true;
-                gameCtl.CoreWebView2.NavigateToString(gamePick == 0 ? RunnerGame.PickerHtml : (gamePick == 1 ? RunnerGame.Html : RunnerGame.RollCallHtml));
+                gameCtl.CoreWebView2.NavigateToString(gamePick == 0 ? RunnerGame.PickerHtml : (gamePick == 1 ? RunnerGame.Html : (gamePick == 2 ? RunnerGame.RollCallHtml : RunnerGame.NightWatchHtml)));
             }
             catch (Exception ex) { gameInternalNav = false; gameLoaded = false; AppLog.Write("game page " + gamePick + ": " + ex.Message); }
         }
@@ -741,10 +743,10 @@ namespace TacOverlay
             {
                 CoreWebView2 wv = view.CoreWebView2;
                 int pick = gamePick;
-                if (pick == 0) { await wv.ExecuteScriptAsync("window.__gmConfig&&window.__gmConfig({best:" + cfg.GameBest + ",save:" + cfg.RollSave + "})"); return; }
-                if (pick == 2)
+                if (pick == 0) { await wv.ExecuteScriptAsync("window.__gmConfig&&window.__gmConfig({best:" + cfg.GameBest + ",save:" + cfg.RollSave + ",night:" + cfg.NightSave + "})"); return; }
+                if (pick >= 2)
                 {
-                    await wv.ExecuteScriptAsync("window.__rcConfig&&window.__rcConfig({volume:" + cfg.GameVolume + "/100,muted:" + (cfg.GameMuted ? "true" : "false") + ",save:" + cfg.RollSave + ",set:" + cfg.RollSet + (cfg.PlayTest ? ",test:1" : "") + "})");
+                    await wv.ExecuteScriptAsync("window.__rcConfig&&window.__rcConfig({volume:" + cfg.GameVolume + "/100,muted:" + (cfg.GameMuted ? "true" : "false") + ",save:" + (pick == 2 ? cfg.RollSave : cfg.NightSave) + ",set:" + cfg.RollSet + (cfg.PlayTest ? ",test:1" : "") + "})");
                     foreach (string[] f in GameSounds.RollFiles)
                     {
                         string file = f[1];
@@ -787,8 +789,8 @@ namespace TacOverlay
             finally { sendingSong = false; }
         }
 
-        // "vol:0-100", "mute:0|1", "best:<score>", "song:1" (the next song, please); from the list "play:1|2"; from Roll Call
-        // "rc:<progress>" and "rs:<its settings>". Anything else is ignored, and so is a page that is not the one open now.
+        // "vol:0-100", "mute:0|1", "best:<score>", "song:1" (the next song, please); from the list "play:1|2|3"; from Roll Call
+        // "rc:<progress>", from Night Watch "nw:<progress>", from both "rs:<their settings>". Anything else is ignored, and so is a page that is not the one open now.
         void GameMessage(string m)
         {
             if (m == null || m.Length > 14) return;
@@ -797,11 +799,12 @@ namespace TacOverlay
             int v;
             if (!int.TryParse(m.Substring(colon + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out v)) return;
             string key = m.Substring(0, colon);
-            if (key == "play") { if (gamePick == 0 && (v == 1 || v == 2)) BeginInvoke((MethodInvoker)delegate { PickGame(v); }); return; }
-            if (gamePick == 2)
+            if (key == "play") { if (gamePick == 0 && v >= 1 && v <= 3) BeginInvoke((MethodInvoker)delegate { PickGame(v); }); return; }
+            if (gamePick >= 2)
             {
                 if (key == "vol" && v <= 100) { cfg.GameVolume = v; cfg.GameMuted = false; }
-                else if (key == "rc" && v < 1 << 27) cfg.RollSave = v;
+                else if (key == "rc" && gamePick == 2 && v < 1 << 27) cfg.RollSave = v;
+                else if (key == "nw" && gamePick == 3 && v < 1 << 17) cfg.NightSave = v;
                 else if (key == "rs" && v < 1 << 17) cfg.RollSet = v;
                 else return;
                 SaveState();
@@ -961,6 +964,66 @@ namespace TacOverlay
                 game.ClickClose(); await Delay(600); L("X button: ended=" + (gameCtl == null && !gameHeld) + ", map visible=" + ctl.IsVisible);
                 string tmpIni = Path.Combine(dir, "roll.ini"); cfg.Save(tmpIni); Config back = Config.Load(tmpIni);
                 L("saved: " + back.RollSave + " = " + cfg.RollSave + ", settings " + back.RollSet + ", play test kept=" + back.PlayTest);
+                L("DONE");
+            }
+            catch (Exception ex) { L("FAILED: " + ex); }
+            Quit();
+        }
+
+        // ---------- developer test: --nighttest <folder> [atak|pilot] : Night Watch inside the real program ----------
+        public async void RunNightTest(string dir)
+        {
+            StringBuilder log = new StringBuilder();
+            Action<string> L = delegate (string s) { log.AppendLine(s); try { File.WriteAllText(Path.Combine(dir, "nighttest.txt"), log.ToString()); } catch { } };
+            Func<string, System.Threading.Tasks.Task<string>> fps = async delegate (string what)
+            {
+                await GameEval("window.__f=[];(function(){var a=performance.now(),e=a+3500;(function k(t){window.__f.push(performance.now()-a);a=performance.now();if(a<e)requestAnimationFrame(k);})();})()");
+                await Delay(3900);
+                return what + ": " + await GameEval("(function(){var f=window.__f.slice(3).sort(function(a,b){return a-b;}),s=f.reduce(function(a,b){return a+b;},0);return (1000*f.length/s).toFixed(1)+' fps, 95% of frames under '+f[Math.floor(f.length*0.95)].toFixed(1)+' ms, worst '+f[f.length-1].toFixed(0)+' ms, scale '+GFX.scale+', '+GFX.w+'x'+GFX.h;})()");
+            };
+            try
+            {
+                int waited = 0;
+                while ((ctl == null || !webShown || animating) && waited < 20000) { await Delay(200); waited += 200; }
+                await Delay(1000);
+                testPick = 0; cfg.NightSave = 0; cfg.RollSave = 777;
+                PressExtra("GAME");
+                L("list of games ready: " + await GameUntil("window.__gm===1", 12000));
+                await Delay(500); Shot(Path.Combine(dir, "n01_list.png"));
+                System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+                await GameClickOn("document.getElementById('g3')");
+                bool ok = await GameUntil("window.__rcReady===true", 45000);
+                L("Night Watch ready: " + ok + " after " + sw.ElapsedMilliseconds + " ms; pick=" + gamePick + "; panel " + game.Width + " of " + webHost.ClientSize.Width + "; map page visible=" + ctl.IsVisible + " (expect False)");
+                L("page errors: " + await GameEval("(window.__err||[]).join('; ')") + "  gl error " + await GameEval("GFX.gl.getError()"));
+                await Delay(1200); L(await fps("title screen"));
+                Native.ForceForeground(webHost.Handle); await Delay(300); FocusGame(); await Delay(300);
+                await GameClickOn("[].filter.call(document.querySelectorAll('#title button'),function(b){return /NEW GAME/.test(b.textContent);})[0]");
+                L("night one starts: " + await GameUntil("G.state==='play'", 15000) + ", mouse held " + await GameEval("document.pointerLockElement!==null") + ", sound " + await GameEval("SND.ac.state"));
+                await Delay(900); L(await fps("guard room")); Shot(Path.Combine(dir, "n02_room.png"));
+                await GameKey("Tab", "Tab", 9, null); await Delay(500);
+                L("TAB: camera " + await GameEval("NW.cam")); L(await fps("one camera"));
+                await GameKey("9", "Digit9", 57, "9"); await Delay(300); L("9: camera " + await GameEval("NW.cam"));
+                await GameKey("e", "KeyE", 69, "e"); await Delay(300); L("E: camera " + await GameEval("NW.cam"));
+                await GameEval("window.__bot=1;G.begin(3,0)"); L("night three: " + await GameUntil("G.state==='play'", 15000));
+                await GameEval("(function(){G.god=true;['ai','ev','gh','fuse'].forEach(function(t){G.cancel(t);});NW.ring=null;var P=G.P,N=G.N;P.p=[-0.8,0,2.6];P.torch=true;N.place([-3.4,0,2.7],Math.PI/2);N.look=function(){return P.cam;};setInterval(function(){if(!NW.cam)P.yaw+=0.02;},16);})()");
+                await Delay(600); L(await fps("looking round with him at the door")); Shot(Path.Combine(dir, "n03_him.png"));
+                await GameEval("G.P.p=[-4,0,2]"); await Delay(500); L(await fps("out in the corridor"));
+                L("errors: " + await GameEval("(window.__err||[]).join('; ')") + "  gl error " + await GameEval("GFX.gl.getError()"));
+                await GameEval("window.chrome.webview.postMessage('rc:5');window.chrome.webview.postMessage('nw:999999')"); await Delay(300);
+                L("messages it may not send are ignored: " + (cfg.RollSave == 777) + " " + (cfg.NightSave < 1 << 17));
+                await GameEval("G.ch=3;G.top=3;NW.learn={W:2,E:0,H:4};APP.save()"); await Delay(400);
+                PickGame(0); L("back to the list: " + await GameUntil("window.__gm===1", 8000) + ", progress line " + await GameEval("document.getElementById('t3').textContent"));
+                cfg.PlayTest = true; PickGame(3); ok = await GameUntil("window.__rcReady===true", 45000); await Delay(300);
+                L("opened again: " + ok + ", god=" + await GameEval("!!G.god") + ", learned " + await GameEval("JSON.stringify(NW.learn)") + ", buttons " + await GameEval("[].map.call(document.querySelectorAll('#title button'),function(b){return b.textContent}).join(', ')"));
+                Native.ForceForeground(webHost.Handle); await Delay(200); FocusGame(); await Delay(200);
+                await GameClickOn("document.querySelector('#title button')"); await GameUntil("G.state==='play'", 15000); await Delay(500);
+                CloseTablet(); await Delay(900); for (int i = 0; i < 40 && !GameFrozen; i++) await Delay(200);
+                L("minimized: waiting=" + gameHeld + ", frozen=" + GameFrozen + " (expect True)");
+                OpenTablet(); await Delay(1500);
+                L("opened again: game open=" + gameVisible + ", state " + await GameEval("G.state") + " (expect pause), night " + await GameEval("G.ch"));
+                game.ClickClose(); await Delay(600); L("X button: ended=" + (gameCtl == null && !gameHeld) + ", map visible=" + ctl.IsVisible);
+                string tmpIni = Path.Combine(dir, "night.ini"); cfg.Save(tmpIni); Config back = Config.Load(tmpIni);
+                L("saved: " + back.NightSave + " = " + cfg.NightSave + ", Roll Call's own save untouched=" + (back.RollSave == 777));
                 L("DONE");
             }
             catch (Exception ex) { L("FAILED: " + ex); }

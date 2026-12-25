@@ -201,7 +201,7 @@ namespace TacOverlay
             new string[] { "BM4", "Bookmark 4" }, new string[] { "BM5", "Bookmark 5" }, new string[] { "BM6", "Bookmark 6" },
             new string[] { "LOG", "Add a time-stamped log line" }, new string[] { "LOGV", "Copy the mission log" },
             new string[] { "CALC", "Bearing / distance tool" }, new string[] { "N9L", "9-line template" }, new string[] { "CHK", "Checklist" },
-            new string[] { "GAME", "Games: Run Away From Nive, Roll Call" },
+            new string[] { "GAME", "Games: Run Away From Nive, Roll Call, Night Watch" },
             new string[] { "PR1", "Layout preset 1" }, new string[] { "PR2", "Layout preset 2" }, new string[] { "PR3", "Layout preset 3" },
             new string[] { "SET", "Settings" }, new string[] { "UPD", "Check for updates" }, new string[] { "CLRD", "Clear browsing data" }
         };

@@ -16,7 +16,7 @@ const VIEW=(()=>{
   skin=o.skins||[];S.skins=skin.filter(s=>{for(const r of vis)if(rd(r,s.at)<1.1)return true;return false;});
   S.lights=[];S.glow=[];for(const l of L.lamps){if(l.i>.003||l.lv>.003){const rm=reach(l);if(rm.some(r=>vis.has(r)))S.lights.push(l);}if(vis.has(l.room))for(const g of l.glow)if(g.m){const k=l.lv*g.e;S.glow.push({mesh:g.mesh,m:g.m,e:[l.c[0]*k+.004,l.c[1]*k+.004,l.c[2]*k+.004]});}}
   for(const l of extra.lights)S.lights.push(l);
-  for(const g of L.glass)if(g.rooms.some(r=>vis.has(r)))S.glow.push(g);for(const d of L.dyn)if(d.glow&&!d.hide&&(!d.room||vis.has(d.room)))for(const g of d.glow)S.glow.push({mesh:g.mesh,m:g.m||d.m,e:g.e,k:g.k,t:g.t,a:g.a});for(const g of extra.glow)S.glow.push(g);
+  for(const g of L.glass)if(g.rooms.some(r=>vis.has(r)))S.glow.push(g);for(const d of L.dyn)if(d.glow&&!d.hide&&(!d.room||vis.has(d.room)))for(const g of d.glow)S.glow.push({mesh:g.mesh,m:g.m||d.m,e:g.e,k:g.k,t:g.t,a:g.a,tex:g.tex});for(const g of extra.glow)S.glow.push(g);
   S.parts=extra.parts;S.water=L.water;return S;}
  return {S,set,extra,get vis(){return vis;},sees:r=>vis.has(r),rd,touch:()=>{stamp++;for(const l of L?L.lamps:[])l.dirty=true;}};
 })();

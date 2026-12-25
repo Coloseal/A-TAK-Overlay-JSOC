@@ -73,6 +73,7 @@ const POSE={
  crawl:{hips:[76],sp1:[4],sp2:[-3],chest:[-8],clL:[0,0,10],clR:[0,0,-10]},
  reach:{hips:[8],sp1:[6],sp2:[8],chest:[10],uaL:[-118,0,12],uaR:[-118,0,-12],faL:[-14],faR:[-14],hdL:[-14],hdR:[-14]},
  shield:{hips:[-6],sp1:[-4],sp2:[-6],chest:[-4,24,0],uaL:[-96,0,-18],uaR:[-70,0,26],faL:[-92],faR:[-96]},
+ peer:{hips:[58],sp1:[22],sp2:[22],chest:[18],uaL:[-62,0,20],uaR:[-62,0,-20],faL:[-28],faR:[-28],hdL:[-30],hdR:[-30]},
  bow:{hips:[26],sp1:[16],sp2:[18],chest:[16],uaL:[-30,0,10],uaR:[-30,0,-10],faL:[-20],faR:[-20]}};
 for(const k in POSE)POSE[k]=Object.entries(POSE[k]).map(([b,e])=>[I[b],(e[0]||0)*D,(e[1]||0)*D,(e[2]||0)*D]);
 const mulR=(o,oi,a,ai,b,bi)=>{for(let r=0;r<3;r++)for(let c=0;c<3;c++)o[oi+r*3+c]=a[ai+r*3]*b[bi+c]+a[ai+r*3+1]*b[bi+3+c]+a[ai+r*3+2]*b[bi+6+c];};
@@ -89,7 +90,7 @@ const FN=['a','b','c','d'].map(f=>[I['f'+f+'1L'],I['f'+f+'2L'],I['f'+f+'1R'],I['
 const hang=(r,s)=>{const o=new Float32Array(9),z=new Float32Array(9);eul(z,0,0,0,-NVD.ar*s);mulR(o,0,r,0,z,0);return o;};
 class Rig{
  constructor(){this.bones=new Float32Array(72*12);this.R=new Float32Array(N*9);this.P=new Float32Array(N*3);this.E=new Float32Array(N*3);this.L=new Float32Array(9);this.ov=new Array(N).fill(null);this.tmp=new Float32Array(9);
-  this.pos=[0,0,0];this.yaw=0;this.up=0;this.m=M4.id();this.t=rnd()*50;this.ph=0;this.w={stand:1,att:0,walk:0,run:0,crawl:0,reach:0,shield:0,bow:0};this.mode='stand';this.rate=6;
+  this.pos=[0,0,0];this.yaw=0;this.up=0;this.m=M4.id();this.t=rnd()*50;this.ph=0;this.w={stand:1,att:0,walk:0,run:0,crawl:0,reach:0,shield:0,bow:0,peer:0};this.mode='stand';this.rate=6;
   this.speed=0;this.look=null;this.lk=[0,0,0];this.lw=0;this.roll=0;this.jaw=0;this.jawT=0;this.neck=0;this.neckT=0;this.side=0;this.sideT=0;this.crouch=0;this.crouchT=0;this.tw=0;this.shake=0;this.ik={};this.hand={L:'relax',R:'relax'};this.hc=[[10,16,14,20,18,24,20,26,4,8],[10,16,14,20,18,24,20,26,4,8]];this.arms=0;this.still=0;this.step=null;this.jing=0;this.cl=null;this.last=null;this.lookMax=100*D;this.wall=0;
   this.ch=[];for(let i=0;i<6;i++){const a=I['c'+i+'a'],b=I['c'+i+'b'],e=V.add(J0[b],[J0[b][0]*.22,-.47,J0[b][2]*.25]);this.ch.push({a,b,e,l1:V.dist(J0[a],J0[b]),l2:V.dist(J0[b],e),p:null,q:null,p0:null,q0:null,o:V.norm([J0[a][0],0,J0[a][2]])});}this.tg=[{b:I.tgA,pa:I.chest,l:.24,p:null,p0:null},{b:I.tgB,pa:I.hips,l:.12,p:null,p0:null}];}
  set(mode,rate){this.mode=mode;if(rate)this.rate=rate;}

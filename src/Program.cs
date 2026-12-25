@@ -144,8 +144,9 @@ namespace TacOverlay
         public bool GameMuted = false;
         public int GameBest = 0;
         public int RollSave = 0;              // Roll Call: how far you got (packed by the page), and its own settings
-        public int RollSet = 0;
-        public bool PlayTest = false;        // Roll Call: god mode, chapter skip and all chapters (only by hand in the settings file)
+        public int RollSet = 0;               // (Night Watch uses the same settings)
+        public int NightSave = 0;             // Night Watch: how far you got, and what he has learned about you
+        public bool PlayTest = false;        // Roll Call and Night Watch: god mode, skipping and everything unlocked (only by hand in the settings file)
         public bool ShowLabels = true;        // pilot display: draw the soft-key labels next to the buttons
         public bool LiveMini = false;         // when minimized, show the live screen in the corner with no frame (instead of the little tablet)
         public double MapPixelRatio = 0;      // sharpness the map site is told it has (0 = automatic, 1-2 is normal; higher = sharper but slower)
@@ -235,6 +236,7 @@ namespace TacOverlay
                     case "gamemuted": c.GameMuted = v.ToLowerInvariant() == "true"; break;
                     case "gamebest": if (int.TryParse(v, out n)) c.GameBest = Math.Max(0, Math.Min(9999999, n)); break;
                     case "rollsave": if (int.TryParse(v, out n) && n >= 0 && n < 1 << 27) c.RollSave = n; break;
+                    case "nightsave": if (int.TryParse(v, out n) && n >= 0 && n < 1 << 17) c.NightSave = n; break;
                     case "playtest": c.PlayTest = v == "1"; break;
                     case "rollset": if (int.TryParse(v, out n) && n >= 0 && n < 1 << 17) c.RollSet = n; break;
                     case "showlabels": c.ShowLabels = v.ToLowerInvariant() != "false"; break;
@@ -339,6 +341,7 @@ namespace TacOverlay
             sb.AppendLine("GameBest=" + GameBest);
             sb.AppendLine("RollSave=" + RollSave);
             sb.AppendLine("RollSet=" + RollSet);
+            sb.AppendLine("NightSave=" + NightSave);
             if (PlayTest) sb.AppendLine("PlayTest=1");
             sb.AppendLine("; Soft-key labels (pilot display), clock/timer panel, timer beep, UTC clock, and the 4 timer presets (seconds)");
             sb.AppendLine("ShowLabels=" + (ShowLabels ? "true" : "false"));
@@ -2430,7 +2433,7 @@ namespace TacOverlay
                 return;
             }
 
-            if (args.Length >= 2 && (args[0] == "--gametest" || args[0] == "--rolltest"))
+            if (args.Length >= 2 && (args[0] == "--gametest" || args[0] == "--rolltest" || args[0] == "--nighttest"))
             {
                 Directory.CreateDirectory(args[1]);
                 Native.SetProcessDPIAware();
@@ -2448,7 +2451,7 @@ namespace TacOverlay
                 if (Screen.AllScreens.Length > 1) gc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
                 OverlayForm gf = new OverlayForm(gc, "");
                 gf.Init(true);
-                if (args[0] == "--rolltest") gf.RunRollTest(args[1]); else gf.RunGameTest(args[1]);
+                if (args[0] == "--rolltest") gf.RunRollTest(args[1]); else if (args[0] == "--nighttest") gf.RunNightTest(args[1]); else gf.RunGameTest(args[1]);
                 Application.Run();
                 return;
             }

@@ -14,7 +14,7 @@ class Player{
   /* looking */
   if(this.ctl&&!this.dead){const k=.0021*IN.sens;let x=IN.mx*k,y=IN.my*k*(IN.inv?-1:1);const kb=1.9*dt;if(IN.on('ArrowLeft'))x-=kb;if(IN.on('ArrowRight'))x+=kb;if(IN.on('ArrowUp'))y-=kb*.8;if(IN.on('ArrowDown'))y+=kb*.8;this.yaw+=x;this.pitch=clamp(this.pitch-y,-1.45,1.45);this.mx=x/dt;}else this.mx=0;
   if(this.look){const d=V.sub(this.look.p,this.cam),y=Math.atan2(d[0],-d[2]),q=Math.atan2(d[1],Math.hypot(d[0],d[2]));this.yaw=dampA(this.yaw,y,this.look.k||4,dt);this.pitch=damp(this.pitch,q,this.look.k||4,dt);}
-  if(this.hide){const h=this.hide;const a=angd(h.yaw,this.yaw);this.yaw=h.yaw+clamp(a,-.62,.62);this.pitch=clamp(this.pitch,-.45,.35);}
+  if(this.hide){const h=this.hide;const a=angd(h.yaw,this.yaw);this.yaw=h.yaw+clamp(a,-(h.wide||.62),h.wide||.62);this.pitch=clamp(this.pitch,-.45,.35);}
   /* moving */
   let f=0,s=0;if(free&&!this.hide){if(IN.on('KeyW'))f+=1;if(IN.on('KeyS'))f-=1;if(IN.on('KeyD'))s+=1;if(IN.on('KeyA'))s-=1;}
   const low=!this.hide&&L.blocked(this.p[0],this.p[2],.2,this.ty+1.05,this.ty+1.6);const wd=free&&!this.hide&&IN.on('KeyC','ControlLeft','ControlRight')||low;this.duck=damp(this.duck,wd?1:0,9,dt);
@@ -42,7 +42,7 @@ class Player{
   this.lean=damp(this.lean,free&&!this.hide?s*.014*clamp(this.moving,0,1.4):0,6,dt);const t=G.time,bz=this.holding?.2:1+this.fear*1.2;const sx=wob(t*.45,2)*.0042*bz,sy=wob(t*.52,6)*.0050*bz+Math.sin(t*1.5)*.0014*bz;
   this.shT+=dt*31;this.shk=damp(this.shk,0,3.6,dt);const q=this.shk*this.shk*.05*S.shake;const nx=(hash1(Math.floor(this.shT))-.5)*2*q,ny=(hash1(Math.floor(this.shT)+99)-.5)*2*q;
   this.eye=mix(1.64,.74,this.duck)-(wa>.5?.03:0);const c=Math.cos(this.yaw),n=Math.sin(this.yaw);let cp=[this.p[0]+c*bx,this.ty+this.eye+by-this.kick*.03+ny*.5,this.p[2]+n*bx];
-  if(this.hm)cp=this.hm.step(dt,cp);else if(this.hide)cp=[this.hide.in[0],1.60+by*0+Math.sin(t*1.5)*.004*(this.holding?0:1),this.hide.in[2]];this.cam=cp;
+  if(this.hm)cp=this.hm.step(dt,cp);else if(this.hide)cp=[this.hide.in[0],(this.hide.y||1.60)+by*0+Math.sin(t*1.5)*.004*(this.holding?0:1),this.hide.in[2]];this.cam=cp;
   const C=VIEW.S.cam;C.p=cp.slice();C.yaw=this.yaw+sx+nx;C.pitch=clamp(this.pitch+sy+ny-this.kick*.012,-1.5,1.5);C.roll=-this.lean*2.2+nx*.6-clamp(this.mx||0,-6,6)*.0026+this.roll;this.fov=damp(this.fov,S.fov+(this.run?7:0)-(this.holding?2.5:0)+(G.zoom||0),5,dt);C.fov=this.fov*DEG;
   if(this.over)this.over(dt,C);
   /* the beam follows the eyes a little late */
@@ -57,6 +57,6 @@ class Player{
   if(hold){if(IN.on('KeyE')||IN.on('Mouse0')&&IN.lock){if(this.held===0&&b.start)b.start();this.held+=dt;if(b.keep)b.pr=this.held;if(b.tick)b.tick(dt,this.held/hold);if(this.held>=hold){this.held=0;IN.k.KeyE=false;IN.k.Mouse0=false;b.fn(b);}}else{if(b.keep)return;if(this.held>0&&b.stop)b.stop();this.held=Math.max(0,this.held-dt*2);}}
   else if(IN.was('KeyE')||(IN.was('Mouse0')&&IN.lock)){IN.hit.KeyE=false;IN.hit.Mouse0=false;if(l)G.useDoor(l);else b.fn(b);}}
  /* climbing into a locker and out again */
- enter(h){if(this.hm||this.hide)return;const G=this.G,from=this.cam.slice(),y0=this.yaw,P=this;let t=0;h.want=1;SND.play('locker:open',{p:h.in,v:.6});G.noise(this.p,3.2,'locker');this.v=[0,0,0];const nd=G.N&&G.N.on&&G.N.eyesOn;h.seen=nd>0?1:0;this.hm={step(dt){t+=dt;const k=ss(0,.75,t),m=V.mix(from,[h.out[0],1.6,h.out[2]],ss(0,.35,t));const q=V.mix(m,[h.in[0],1.6,h.in[2]],ss(.3,.85,t));P.yaw=y0+angd(y0,h.yaw)*k;P.pitch=damp(P.pitch,0,6,dt);if(t>.62&&h.want){h.want=0;}if(t>1.05){SND.play('locker:shut',{p:h.in,v:.5});P.hm=null;P.hide=h;P.p=[h.in[0],0,h.in[2]];h.use.label='Get out';}return q;}};}
- leave(fast){const h=this.hide,P=this;if(!h||this.hm)return;h.use.label='Hide';let t=0;h.want=1;SND.play('locker:open',{p:h.in,v:.6});this.G.noise([h.out[0],0,h.out[2]],3.2,'locker');this.hide=null;this.hm={step(dt){t+=dt;const q=V.mix([h.in[0],1.6,h.in[2]],[h.out[0],1.64,h.out[2]],ss(.15,.7,t));if(t>.75){P.hm=null;P.p=[h.out[0],0,h.out[2]];h.want=0;setTimeout(()=>SND.play('locker:shut',{p:h.in,v:.4}),350);}return q;}};}
+ enter(h){if(this.hm||this.hide)return;const G=this.G,from=this.cam.slice(),y0=this.yaw,P=this;let t=0;this.hmo=h.out;h.want=1;SND.play('locker:open',{p:h.in,v:.6});G.noise(this.p,3.2,'locker');this.v=[0,0,0];const nd=G.N&&G.N.on&&G.N.eyesOn;h.seen=nd>0?1:0;this.hm={step(dt){t+=dt;const k=ss(0,.75,t),m=V.mix(from,[h.out[0],1.6,h.out[2]],ss(0,.35,t));const q=V.mix(m,[h.in[0],h.y||1.6,h.in[2]],ss(.3,.85,t));P.yaw=y0+angd(y0,h.yaw)*k;P.pitch=damp(P.pitch,0,6,dt);if(t>.62&&h.want){h.want=0;}if(t>1.05){SND.play('locker:shut',{p:h.in,v:.5});P.hm=null;P.hide=h;P.p=[h.in[0],0,h.in[2]];h.use.label='Get out';}return q;}};}
+ leave(fast){const h=this.hide,P=this;if(!h||this.hm)return;h.use.label='Hide';let t=0;this.hmo=h.out;h.want=1;SND.play('locker:open',{p:h.in,v:.6});this.G.noise([h.out[0],0,h.out[2]],3.2,'locker');this.hide=null;this.hm={step(dt){t+=dt;const q=V.mix([h.in[0],h.y||1.6,h.in[2]],[h.out[0],1.64,h.out[2]],ss(.15,.7,t));if(t>.75){P.hm=null;P.p=[h.out[0],0,h.out[2]];h.want=0;setTimeout(()=>SND.play('locker:shut',{p:h.in,v:.4}),350);}return q;}};}
 }

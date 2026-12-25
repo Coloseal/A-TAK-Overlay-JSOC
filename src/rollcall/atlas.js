@@ -80,6 +80,7 @@ function build(face){cv=document.createElement('canvas');cv.width=cv.height=S;g=
  add('fuse',120,60,(q,w,h)=>{g.fillStyle='#b9a45a';g.fillRect(0,0,w,h);g.fillStyle='#d8cfae';g.fillRect(22,0,w-44,h);txt('30A',w/2,h/2,'bold 26px '+F.st,'#3a1510');grime(w,h,.8);});
  add('chart',96,124,(q,w,h)=>{g.fillStyle='#6b4a2a';g.fillRect(0,0,w,h);g.fillStyle='#8f8d84';g.fillRect(34,0,28,12);g.fillStyle='#d3ccb6';g.fillRect(7,12,w-14,h-20);typed(12,20,w-26,8,7,91);g.strokeStyle='#7d1a12';g.lineWidth=1.6;g.beginPath();for(let i=0;i<10;i++)g.lineTo(13+i*7.6,98+Math.sin(i*2.1)*9);g.stroke();grime(w,h,.8,'#23170b',3);});
  for(const [k,f] of [['y0',q=>{q.beginPath();q.arc(48,48,30,0,7);q.stroke();}],['y1',q=>{q.strokeRect(20,20,56,56);}],['y2',q=>{q.beginPath();q.moveTo(48,16);q.lineTo(80,76);q.lineTo(16,76);q.closePath();q.stroke();}],['y3',q=>{q.beginPath();for(const a of [0,PI/2]){q.moveTo(48-Math.cos(a+.785)*36,48-Math.sin(a+.785)*36);q.lineTo(48+Math.cos(a+.785)*36,48+Math.sin(a+.785)*36);}q.stroke();}]])add(k,96,96,q=>{g.strokeStyle='#7d1a12';g.lineWidth=9;g.lineJoin='round';g.lineCap='round';f(g);wear(96,96,.5,3);});
+ if(window.MORE_SIGNS)window.MORE_SIGNS(add,{txt,plate,sten,scrawl,paper,typed,grime,wear,fit,F,g:()=>g});
  /* tallest first, so the rows pack tight */
  todo.sort((a,b)=>b[2]-a[2]||b[1]-a[1]);for(const t of todo)place(...t);todo.length=0;return cv;}
 return {build,R,NAMES,MISSING,HOOK,get cv(){return cv;},get left(){return S-Y-H;}};

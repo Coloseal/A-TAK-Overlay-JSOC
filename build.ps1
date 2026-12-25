@@ -47,12 +47,19 @@ $page = $page.Replace('{{nive}}', [Convert]::ToBase64String([IO.File]::ReadAllBy
 [IO.File]::WriteAllText("$obj\game.html", $page, $utf8)
 
 # Roll Call, the second game: the same idea. The sound-making part goes in by itself, because the page also runs it in the background.
-$rc = { param($names) (-split $names | ForEach-Object { [IO.File]::ReadAllText("$root\src\rollcall\$_.js", $utf8) }) -join "`n" }
+$rc = { param($names, $from = 'rollcall') (-split $names | ForEach-Object { [IO.File]::ReadAllText("$root\src\$from\$_.js", $utf8) }) -join "`n" }
 $page = [IO.File]::ReadAllText("$root\src\rollcall\page.html", $utf8)
 $page = $page.Replace('{{synth}}', (& $rc 'core synth sounds'))
 $page = $page.Replace('{{scripts}}', (& $rc 'mats gfx mesh nive-mesh nive atlas props world view audio player hunter ui game kit tablet ch1 ch2 ch3 ch4 ch5 ending main'))
 $page = $page.Replace('{{face}}', [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\assets\nive-face.jpg")))
 [IO.File]::WriteAllText("$obj\rollcall.html", $page, $utf8)
+
+# Night Watch, the third game: it runs on Roll Call's engine, with its own rooms, rules and sounds.
+$page = [IO.File]::ReadAllText("$root\src\nightwatch\page.html", $utf8)
+$page = $page.Replace('{{synth}}', (& $rc 'core synth sounds') + "`n" + (& $rc 'sounds' 'nightwatch'))
+$page = $page.Replace('{{scripts}}', (& $rc 'mats gfx mesh nive-mesh nive atlas props world view audio player hunter ui game kit') + "`n" + (& $rc 'base night him title main loop' 'nightwatch'))
+$page = $page.Replace('{{face}}', [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\assets\nive-face.jpg")))
+[IO.File]::WriteAllText("$obj\nightwatch.html", $page, $utf8)
 
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /unsafe `
     /out:"$dist\TacOverlay.exe" `
@@ -64,6 +71,7 @@ $page = $page.Replace('{{face}}', [Convert]::ToBase64String([IO.File]::ReadAllBy
     /resource:"$root\src\settings.html,TacOverlay.settings.html" `
     /resource:"$obj\game.html,TacOverlay.game.html" `
     /resource:"$obj\rollcall.html,TacOverlay.rollcall.html" `
+    /resource:"$obj\nightwatch.html,TacOverlay.nightwatch.html" `
     /resource:"$root\src\games.html,TacOverlay.games.html" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:"$lib\Microsoft.Web.WebView2.Core.dll" `
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Xaml.dll /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll" /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\PresentationCore.dll" `

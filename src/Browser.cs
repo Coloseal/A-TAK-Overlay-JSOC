@@ -612,7 +612,7 @@ setInterval(function(){
             {
                 int nw = (int)Math.Round((w - 2 * m) * (showGame ? 1.0 / 3.0 : (showTools ? 0.38 : 0.34)));   // the game panel is exactly a third of the screen
                 int nx = w - m - rightInset - nw, nb = m + Math.Max(2, pad / 2) + botInset;
-                if (GameFills) { nx = m + rightInset; nw = w - 2 * nx; }   // Roll Call takes the whole screen; the page behind it is hidden
+                if (GameFills) { nx = m + rightInset; nw = w - 2 * nx; }   // Roll Call and Night Watch take the whole screen; the page behind them is hidden
                 bool isNew = !rp.Visible;
                 rp.SetBounds(nx, notesTop, nw, Math.Max(40, h - nb - notesTop));
                 rp.Relayout(nw, rp.Height, sc);

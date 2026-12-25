@@ -2,7 +2,7 @@
    A frame: shadow maps -> surfaces (colour, bump, roughness) -> corner shading -> light -> glow/glass/water/dust -> air -> steadying -> bloom -> film. */
 const GFX=(()=>{
 let gl,cv,W=2,H=2,RW=0,RH=0,scale=1,frame=0,quadV,noise,texA,texB,atlas,white,ext;
-const P={},T={},F={},A={aP:0,aN:1,aT:2,aC:3,aM:4,aB:5,aW:6};
+const P={};let T={},F={};const A={aP:0,aN:1,aT:2,aC:3,aM:4,aB:5,aW:6};
 const HEAD=`#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;precision highp sampler2DShadow;
 #define sat(x) clamp(x,0.,1.)
@@ -199,7 +199,7 @@ function patchAtlas(canvas,x,y){gl.bindTexture(gl.TEXTURE_2D,atlas);gl.texSubIma
 
 /* ---- render targets ---- */
 const BL=5;
-function targets(){const w=Math.max(16,Math.round(W*scale)&~1),h=Math.max(16,Math.round(H*scale)&~1);if(w===RW&&h===RH)return;RW=w;RH=h;for(const k in F){if(F[k]!==F.fs&&F[k]!==F.fa&&k!=='ex0'&&k!=='ex1'&&k!=='r0'&&k!=='r1')gl.deleteFramebuffer(F[k]);}const keep={sf:1,sa:1,ex0:1,ex1:1,r0:1,r1:1};for(const k in T)if(!keep[k]){gl.deleteTexture(T[k]);delete T[k];}
+function targets(){const w=Math.max(16,Math.round(W*scale)&~1),h=Math.max(16,Math.round(H*scale)&~1);if(w===RW&&h===RH)return;RW=w;RH=h;for(const k in F){if(F[k]!==F.fs&&F[k]!==F.fa&&k!=='ex0'&&k!=='ex1'&&k!=='r0'&&k!=='r1'&&k!=='cam')gl.deleteFramebuffer(F[k]);}const keep={sf:1,sa:1,ex0:1,ex1:1,r0:1,r1:1,tab:1,cam:1};for(const k in T)if(!keep[k]){gl.deleteTexture(T[k]);delete T[k];}
  T.g0=tex(w,h,gl.RGBA8,0,0,{near:1});T.g1=tex(w,h,gl.RGB10_A2,0,0,{near:1});T.d=tex(w,h,gl.DEPTH_COMPONENT24,0,0,{near:1});T.d2=tex(w,h,gl.DEPTH_COMPONENT24,0,0,{near:1});T.l=tex(w,h,gl.RGBA16F);T.cp=tex(w,h,gl.RGBA16F);F.cp=fbo([T.cp]);
  F.g=fbo([T.g0,T.g1],T.d);F.l=fbo([T.l]);F.fw=fbo([T.l],T.d2);F.d2=fbo([],T.d2);F.gd=fbo([],T.d);
  const hw=w>>1,hh=h>>1;T.ao=tex(hw,hh,gl.RG8,0,0,{near:1});F.ao=fbo([T.ao]);T.v=tex(hw,hh,gl.RGBA16F,0,0,{near:1});F.v=fbo([T.v]);
@@ -235,8 +235,8 @@ function setF(S){const f=S.flash;U('fPos',[f.p[0],f.p[1],f.p[2],f.range||24]);U(
 function depthList(vp,list,sk){use('d');U('uVP',vp);for(const o of list){if(!o.mesh)continue;U('uM',o.m||ID);draw(o.mesh);}if(sk&&sk.length){use('dk');U('uVP',vp);for(const o of sk){U('uM',o.m||ID);U('uBn',o.bones);for(const q of o.parts)draw(q);}}}
 const LP={P:new Float32Array(56),C:new Float32Array(56),D:new Float32Array(56),A:new Float32Array(56),B:new Float32Array(56),VP:new Float32Array(64),n:0};
 function lights(S){const e=S.cam.p,L=LP;let a=S.lights.filter(l=>l.i>.003);for(const l of a){const d=V.dist(l.p,e);l._k=(l.i*(l.c[0]+l.c[1]+l.c[2])*(l.key||1))/(1+Math.max(0,d-l.r*.5)*Math.max(0,d-l.r*.5)*.12);}a.sort((x,y)=>y._k-x._k);a=a.slice(0,14);
- const om=a.find(l=>l.kind===3);let sh=om?[]:a.filter(l=>l.sh&&l.kind===1).slice(0,4);
- for(let i=0;i<4;i++)if(tiles[i]&&(om||!sh.includes(tiles[i])))tiles[i]=null;
+ const om=out?null:a.find(l=>l.kind===3);let sh=om||out?[]:a.filter(l=>l.sh&&l.kind===1).slice(0,4);
+ if(!out)for(let i=0;i<4;i++)if(tiles[i]&&(om||!sh.includes(tiles[i])))tiles[i]=null;
  const rend=(i,l,vp,near,far)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,F.fa);gl.enable(gl.SCISSOR_TEST);gl.scissor(i*ASZ,0,ASZ,ASZ);gl.viewport(i*ASZ,0,ASZ,ASZ);gl.clear(gl.DEPTH_BUFFER_BIT);const c=S.casters(l.p,l.r,l);depthList(vp,c.list,c.sk);gl.disable(gl.SCISSOR_TEST);};
  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.6,3);gl.disable(gl.CULL_FACE);
  if(om){const pj=M4.persp(PI/2,1,.05,om.r),D=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];for(let i=0;i<4;i++){const vp=M4.mul(pj,M4.look(om.p,V.add(om.p,D[i])));LP.VP.set(vp,i*16);rend(i,om,vp);}}
@@ -268,7 +268,7 @@ function render(S){if(!gl||gl.isContextLost())return;targets();frame++;draws=0;c
  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,F.gd);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,F.d2);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
  if(S.water){const q=S.water;ripples(S);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,F.l);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,F.cp);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);to(F.fw,w,h);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);use('w');setF(S);setL(S,L);U('uVP',vp);U('uIVP',ivp);U('uPVP',pvp);U('uEye',c.p);U('uY',q.y);U('uWc',q.c||[1,1,.02]);U('uRes',res);U('uNF',NF);U('uP',[0,time,fr,0]);U('uRc',[ripC[0],ripC[1],RPS,0]);X('tC',T.cp);X('tD',T.d);X('tHi',T['h'+hi]);X('tRp',T['r'+rip]);for(const m of q.meshes)draw(m);gl.depthMask(false);}
  to(F.fw,w,h);gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);
- if(S.glow.length){gl.blendFunc(gl.ONE,gl.ONE);use('e');U('uVP',vp);U('uEye',c.p);X('tAt',atlas);X('tNz',noise);if(T.tab)X('tTb',T.tab);for(const o of S.glow){if(o.view){gl.depthRange(0,.02);U('uVP',vpv);U('uM',M4.mul(cw,o.m));U('uE',[...o.e,1]);U('uK',[o.k||0,time,0,0]);draw(o.mesh);gl.depthRange(0,1);U('uVP',vp);continue;}U('uM',o.m||ID);U('uE',[...o.e,o.a===undefined?1:o.a]);U('uK',[o.k||0,time+(o.t||0),S.fog*.6,0]);if(o.k===4){gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);draw(o.mesh);gl.blendFunc(gl.ONE,gl.ONE);}else draw(o.mesh);}}
+ if(S.glow.length){gl.blendFunc(gl.ONE,gl.ONE);use('e');U('uVP',vp);U('uEye',c.p);X('tAt',atlas);X('tNz',noise);if(T.tab)X('tTb',T.tab);for(const o of S.glow){if(o.view){gl.depthRange(0,.02);U('uVP',vpv);U('uM',M4.mul(cw,o.m));U('uE',[...o.e,1]);U('uK',[o.k||0,time,0,0]);draw(o.mesh);gl.depthRange(0,1);U('uVP',vp);continue;}U('uM',o.m||ID);U('uE',[...o.e,o.a===undefined?1:o.a]);U('uK',[o.k||0,time+(o.t||0),S.fog*.6,0]);if(o.tex)X('tTb',T[o.tex]);if(o.k===4){gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);draw(o.mesh);gl.blendFunc(gl.ONE,gl.ONE);}else draw(o.mesh);}}
  const sk=S.skins.filter(o=>o.eyes&&o.facePart);if(sk.length){gl.blendFunc(gl.ONE,gl.ONE);use('ek');U('uVP',vp);X('tAt',atlas);U('uEye',c.p);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);for(const o of sk){U('uM',o.m||ID);U('uBn',o.bones);U('uE',[o.eyes[0],o.eyes[1],0,0]);draw(o.facePart);}gl.disable(gl.POLYGON_OFFSET_FILL);}
  if(S.parts.length){const n=Math.min(700,S.parts.length);for(let i=0;i<n;i++)pData.set(S.parts[i],i*12);gl.bindBuffer(gl.ARRAY_BUFFER,pB);gl.bufferSubData(gl.ARRAY_BUFFER,0,pData.subarray(0,n*12));use('p');U('uVP',vp);U('uR',r);U('uU',u);U('uNF',NF);X('tD',T.d);X('tNz',noise);gl.disable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(pV);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);gl.enable(gl.DEPTH_TEST);}
  if(S.dust>0){gl.blendFunc(gl.ONE,gl.ONE);use('m');setF(S);U('uVP',vp);U('uR',r);U('uU',u);U('uEye',c.p);U('uK',[time,...(S.dustC||[0,0,0])]);gl.bindVertexArray(mV);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Math.floor(mN*S.dust));}
@@ -283,12 +283,18 @@ function render(S){if(!gl||gl.isContextLost())return;targets();frame++;draws=0;c
  to(F['ex'+(1-ex)],1,1);use('ex');X('tC',T.b3);X('tP',T['ex'+ex]);U('uK',[Math.min(1,(S.dt||.016)*1.1),S.cut?1:0]);full();ex=1-ex;
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);for(let i=BL-1;i>0;i--){const t=T['b'+i],q=T['b'+(i-1)];to(F['b'+(i-1)],q.w,q.h);use('up');X('tC',t);U('uPx',[1/t.w,1/t.h]);U('uK',.85);full();}gl.disable(gl.BLEND);
  /* film */
- const p=S.post;to(null,W,H);use('f');X('tC',T['h'+hi]);X('tB',T.b0);X('tX',T['ex'+ex]);X('tNz',noise);X('tAt',atlas);U('uRes',[W,H]);U('uP',[time%97,p.exp,0,0]);U('uG',[p.glitch||0,p.lens===undefined?.10:p.lens,p.ca===undefined?1:p.ca,p.sat===undefined?.86:p.sat]);U('uH',[p.vig===undefined?1:p.vig,p.grain===undefined?.055:p.grain,p.bloom===undefined?.10:p.bloom,p.sharp===undefined?.55:p.sharp]);U('uSh',p.sh||[.90,1.0,1.05]);U('uHi',p.hi||[1.05,1.0,.92]);U('uFl',p.fade||[0,0,0,0]);U('uFc',p.face||[0,0,1,0]);full();}
+ const p=S.post;out?(gl.bindFramebuffer(gl.FRAMEBUFFER,F.cam),gl.viewport(out[0],out[1],W,H)):to(null,W,H);use('f');X('tC',T['h'+hi]);X('tB',T.b0);X('tX',T['ex'+ex]);X('tNz',noise);X('tAt',atlas);U('uRes',[W,H]);U('uP',[time%97,p.exp,0,0]);U('uG',[p.glitch||0,p.lens===undefined?.10:p.lens,p.ca===undefined?1:p.ca,p.sat===undefined?.86:p.sat]);U('uH',[p.vig===undefined?1:p.vig,p.grain===undefined?.055:p.grain,p.bloom===undefined?.10:p.bloom,p.sharp===undefined?.55:p.sharp]);U('uSh',p.sh||[.90,1.0,1.05]);U('uHi',p.hi||[1.05,1.0,.92]);U('uFl',p.fade||[0,0,0,0]);U('uFc',p.face||[0,0,1,0]);full();}
+/* a second, small look at the world, painted into one square of the monitors' sheet (Night Watch): its own targets, no lamp shadows */
+let out=null,alt=null;const CW=288,CH2=180,CN=3;
+function feed(S,i){if(!T.cam){T.cam=tex(CW*CN,CH2*CN,gl.RGBA8);F.cam=fbo([T.cam]);gl.viewport(0,0,CW*CN,CH2*CN);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}
+ if(!alt){const t={},f={};for(const k of ['sf','sa','r0','r1','cam'])t[k]=T[k];for(const k of ['fs','fa','r0','r1','cam'])f[k]=F[k];for(const k of ['ex0','ex1']){t[k]=tex(1,1,gl.RGBA16F,0,0,{near:1});f[k]=fbo([t[k]]);}alt={T:t,F:f,RW:0,RH:0,W:CW,H:CH2,scale:1,hi:0,ex:0,pvp:null};}
+ const m={T,F,RW,RH,W,H,scale,hi,ex,pvp,fresh,cut:S.cut,wa:S.water};const go=o=>{T=o.T;F=o.F;RW=o.RW;RH=o.RH;W=o.W;H=o.H;scale=o.scale;hi=o.hi;ex=o.ex;pvp=o.pvp;};go(alt);out=[(i%CN)*CW,Math.floor(i/CN)*CH2];S.cut=true;S.water=null;try{render(S);}finally{alt.RW=RW;alt.RH=RH;alt.hi=hi;alt.ex=ex;out=null;go(m);fresh=m.fresh;S.cut=m.cut;S.water=m.wa;}}
+const cell=i=>[(i%CN)/CN,Math.floor(i/CN)/CN,(i%CN+1)/CN,(Math.floor(i/CN)+1)/CN];
 /* ripples follow the player around on a 20 m square */
 const RPS=20;
 function ripples(S){const e=S.cam.p,st=RPS/256,cx=Math.round(e[0]/st)*st,cz=Math.round(e[2]/st)*st;const dx=(cx-ripC[0])/RPS,dz=(cz-ripC[1])/RPS;ripC=[cx,cz];const D=new Float32Array(32);drops.slice(0,8).forEach((d,i)=>D.set([(d[0]-cx)/RPS+.5,(d[1]-cz)/RPS+.5,d[2]/RPS,d[3]],i*4));drops=[];gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);for(let k=0;k<2;k++){const n=1-rip;to(F['r'+n],256,256);use('rp');X('tC',T['r'+rip]);U('uPx',[1/256,1/256]);U('uSh',k?[0,0]:[dx,dz]);U('uDr',k?new Float32Array(32):D);full();rip=n;}}
 function drop(x,z,r,a){if(drops.length<8)drops.push([x,z,r,a]);}
-return {init,compiled,bakeStep,setAtlas,setTab,patchAtlas,size,mesh,skinMesh,free,render,initParts,drop,
+return {feed,cell,init,compiled,bakeStep,setAtlas,setTab,patchAtlas,size,mesh,skinMesh,free,render,initParts,drop,
  get gl(){return gl;},get draws(){return draws;},get scale(){return scale;},set scale(s){scale=s;},get res(){return [RW,RH];},cut:()=>{fresh=true;pvp=null;},resetTiles:()=>{tiles=[null,null,null,null];},
  gpu:()=>gl&&ext.inf?gl.getParameter(ext.inf.UNMASKED_RENDERER_WEBGL):'',waterMesh:(x0,z0,x1,z1)=>{const v=gl.createVertexArray();gl.bindVertexArray(v);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([x0,0,z0,x1,0,z0,x1,0,z1,x0,0,z1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);const e=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,e);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array([0,2,1,0,3,2]),gl.STATIC_DRAW);gl.bindVertexArray(null);return {v,b,e,n:6,t:gl.UNSIGNED_SHORT};}};
 })();
