@@ -1,5 +1,5 @@
-latest=1.5.0
+latest=1.6.0
 minimum=1.0.0
 url=https://github.com/Coloseal/A-TAK-Overlay-JSOC/releases/latest
-notes=New horror game: Roll Call. Five chapters, two endings and Commander Nive hunting you in the dark. Games now wait for you when you minimize the tablet
-sha256=7b311db9492605e6b27b2d78a505e262909d43de32064816b9e21ecfac1aee89
+notes=New horror game: Night Watch. Guard the base from 12 to 6 AM with cameras, two doors and not enough power, while Nive learns your habits. Also fixes a Roll Call checkpoint that could trap you behind a wall
+sha256=c1438d75c5a70e1640beca2bfea78d7042a729c3b1ab8873eb7bd1bc74da5e9f
