@@ -1,5 +1,5 @@
-latest=1.4.0
+latest=1.5.0
 minimum=1.0.0
 url=https://github.com/Coloseal/A-TAK-Overlay-JSOC/releases/latest
-notes=Run Away From Nive is rebuilt in full 3D with new music, voice lines and an earth shattering ending, and the app now sleeps while minimized so it barely uses your PC
-sha256=4a16c50f1c3cfde6db695efaf369753d3c19efd036ae0cdd16c5199d2afcea35
+notes=New horror game: Roll Call. Five chapters, two endings and Commander Nive hunting you in the dark. Games now wait for you when you minimize the tablet
+sha256=7b311db9492605e6b27b2d78a505e262909d43de32064816b9e21ecfac1aee89
