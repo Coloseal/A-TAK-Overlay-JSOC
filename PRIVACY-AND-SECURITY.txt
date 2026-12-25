@@ -45,13 +45,14 @@ HOW THE UPDATER STAYS SAFE
 - Importing a settings file can never change where updates come from, and asks before changing the map, search or
   bookmark addresses or switching a protection off.
 
-THE BUILT-IN GAME
------------------
-The game panel runs in its own locked page with no internet access at all: it cannot open web addresses, download
+THE BUILT-IN GAMES
+------------------
+Both games run in their own locked page with no internet access at all: it cannot open web addresses, download
 anything or ask for permissions. Its sound files are read from a "sounds" folder next to the program or in
 %LocalAppData%\TacOverlay\sounds and played inside that locked page. Songs come with the normal updates; the game never fetches
-any by itself. Your best score and the volume are kept in
-TacOverlay.ini.
+any by itself. Your best score, how far you are in Roll Call and
+the volume are kept in TacOverlay.ini. When a game is closed nothing of it keeps
+running. When the tablet is minimized during a game, the game is kept in memory but frozen until you open the tablet.
 
 WHY WINDOWS MAY SHOW A WARNING
 ------------------------------

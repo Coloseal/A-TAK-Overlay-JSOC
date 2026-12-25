@@ -143,6 +143,9 @@ namespace TacOverlay
         public int GameVolume = 60;           // the game panel: volume 0-100, mute, and the best score
         public bool GameMuted = false;
         public int GameBest = 0;
+        public int RollSave = 0;              // Roll Call: how far you got (packed by the page), and its own settings
+        public int RollSet = 0;
+        public bool PlayTest = false;        // Roll Call: god mode, chapter skip and all chapters (only by hand in the settings file)
         public bool ShowLabels = true;        // pilot display: draw the soft-key labels next to the buttons
         public bool LiveMini = false;         // when minimized, show the live screen in the corner with no frame (instead of the little tablet)
         public double MapPixelRatio = 0;      // sharpness the map site is told it has (0 = automatic, 1-2 is normal; higher = sharper but slower)
@@ -230,7 +233,11 @@ namespace TacOverlay
                     case "searchurl": if (v.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) c.SearchUrl = v; break;
                     case "gamevolume": if (int.TryParse(v, out n)) c.GameVolume = Math.Max(0, Math.Min(100, n)); break;
                     case "gamemuted": c.GameMuted = v.ToLowerInvariant() == "true"; break;
-                    case "gamebest": if (int.TryParse(v, out n)) c.GameBest = Math.Max(0, Math.Min(9999999, n)); break;                    case "showlabels": c.ShowLabels = v.ToLowerInvariant() != "false"; break;
+                    case "gamebest": if (int.TryParse(v, out n)) c.GameBest = Math.Max(0, Math.Min(9999999, n)); break;
+                    case "rollsave": if (int.TryParse(v, out n) && n >= 0 && n < 1 << 27) c.RollSave = n; break;
+                    case "playtest": c.PlayTest = v == "1"; break;
+                    case "rollset": if (int.TryParse(v, out n) && n >= 0 && n < 1 << 17) c.RollSet = n; break;
+                    case "showlabels": c.ShowLabels = v.ToLowerInvariant() != "false"; break;
                     case "showpanel": c.ShowPanel = v.ToLowerInvariant() != "false"; break;
                     case "labelinset": c.LabelInset = v.ToLowerInvariant() == "true"; break;
                     case "livemini": c.LiveMini = v.ToLowerInvariant() == "true"; break;
@@ -329,7 +336,11 @@ namespace TacOverlay
             sb.AppendLine("; The game panel: volume (0-100), mute, best score");
             sb.AppendLine("GameVolume=" + GameVolume);
             sb.AppendLine("GameMuted=" + (GameMuted ? "true" : "false"));
-            sb.AppendLine("GameBest=" + GameBest);            sb.AppendLine("; Soft-key labels (pilot display), clock/timer panel, timer beep, UTC clock, and the 4 timer presets (seconds)");
+            sb.AppendLine("GameBest=" + GameBest);
+            sb.AppendLine("RollSave=" + RollSave);
+            sb.AppendLine("RollSet=" + RollSet);
+            if (PlayTest) sb.AppendLine("PlayTest=1");
+            sb.AppendLine("; Soft-key labels (pilot display), clock/timer panel, timer beep, UTC clock, and the 4 timer presets (seconds)");
             sb.AppendLine("ShowLabels=" + (ShowLabels ? "true" : "false"));
             sb.AppendLine("ShowPanel=" + (ShowPanel ? "true" : "false"));
             sb.AppendLine("LabelInset=" + (LabelInset ? "true" : "false"));
@@ -1154,7 +1165,7 @@ namespace TacOverlay
             SetWebMemory(false);
             Native.ShowWindow(webHost.Handle, Native.SW_SHOWNOACTIVATE);
             Native.SetWindowPos(webHost.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            if (ctl != null) ctl.IsVisible = true;   // (still starting up again: the screen says so, the page follows)
+            if (ctl != null) ctl.IsVisible = !GameFills;   // (still starting up again: the screen says so, the page follows)
             webShown = true;
             RaiseBezel();
         }
@@ -1324,6 +1335,7 @@ namespace TacOverlay
             if (animating && animDir > 0) return;
             if (open && !animating) return;
             WakeEngine();
+            if (gameHeld && gameBack && !notesVisible && !toolsVisible) { gameVisible = true; gameHeld = gameBack = false; }   // carry on where you were
 
             if (!(animating && animDir < 0))
             {
@@ -1361,7 +1373,7 @@ namespace TacOverlay
             if (!animating) openRect = frame;       // remember where the user left it
             dockRect = ComputeDockRect();
             ReleaseInput();                         // mouse and keyboard go back to the game
-            CloseGame();                            // the game panel stops when the tablet is minimized
+            HoldGame(true);                         // a running game waits, frozen, until the tablet is opened again
             HideWeb();
             SaveState();
             open = false;
@@ -1487,7 +1499,7 @@ namespace TacOverlay
         {
             animating = false;
             animV = 0.0;
-            CloseGame();      // (asked for while the tablet was folding away)
+            HoldGame(true);   // (asked for while the tablet was folding away)
             ScheduleTrim();   // minimized and idle: tidy up memory a moment from now
             if (cfg.LiveMini && ctl != null)
             {
@@ -1834,7 +1846,7 @@ namespace TacOverlay
             liveItem.Click += delegate { SetLiveMini(!cfg.LiveMini); };
             menu.Items.Add(liveItem);
             menu.Items.Add("Settings...", null, delegate { OpenSettings(); });
-            menu.Items.Add("Run Away From Nive (game)", null, delegate { ToggleGame(); });
+            menu.Items.Add("Games", null, delegate { ToggleGame(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Bigger / smaller  (" + cfg.SizeKey + ")", null, delegate { CycleSize(); });
             menu.Items.Add("Transparency  (" + cfg.OpacityKey + ")", null, delegate { CycleOpacity(); });
@@ -2418,7 +2430,7 @@ namespace TacOverlay
                 return;
             }
 
-            if (args.Length >= 2 && args[0] == "--gametest")
+            if (args.Length >= 2 && (args[0] == "--gametest" || args[0] == "--rolltest"))
             {
                 Directory.CreateDirectory(args[1]);
                 Native.SetProcessDPIAware();
@@ -2436,7 +2448,7 @@ namespace TacOverlay
                 if (Screen.AllScreens.Length > 1) gc.Monitor = Screen.AllScreens[Screen.AllScreens.Length - 1].DeviceName;
                 OverlayForm gf = new OverlayForm(gc, "");
                 gf.Init(true);
-                gf.RunGameTest(args[1]);
+                if (args[0] == "--rolltest") gf.RunRollTest(args[1]); else gf.RunGameTest(args[1]);
                 Application.Run();
                 return;
             }

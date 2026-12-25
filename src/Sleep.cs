@@ -38,6 +38,7 @@ namespace TacOverlay
         void IdleTick()
         {
             long now = Now;
+            FreezeGame();
             bool counting = AnyAlert; foreach (Tmr t in tmrs) if (t.Running) counting = true;
             bool asleep = ctl == null && !engineStarting;
             SetInterval(infoTimer, open || animating || counting ? 250 : 1000);
@@ -56,7 +57,7 @@ namespace TacOverlay
             long idle = now - neededAt;
             if (idle < freezeAfterMs || freezing) return;
             try { if (ctl.CoreWebView2.IsDocumentPlayingAudio) { neededAt = now; return; } } catch { }   // music in the background: leave it alone
-            if (idle >= (gameRunning ? unloadInGameMs : unloadNoGameMs)) { StopEngine(); return; }
+            if (!gameHeld && idle >= (gameRunning ? unloadInGameMs : unloadNoGameMs)) { StopEngine(); return; }
             if (!PageFrozen && now >= freezeRetryAt) FreezePage();
         }
 
@@ -252,6 +253,9 @@ namespace TacOverlay
                 await cost("open with the mini game");
                 ShowGame(false); await Delay(1500); L(ok(gameCtl == null) + "mini game closed: its view is gone"); await cost("open, mini game closed again");
 
+                ToggleGame(); await GameReady(15000); CloseTablet(); await until(delegate { return GameFrozen && PageFrozen; }, 15000); await Delay(unloadNoGameMs > 8000 ? 2000 : unloadNoGameMs + 1500);
+                L(ok(gameHeld && GameFrozen && ctl != null) + "minimized in a game: game frozen and kept, engine not shut down"); await cost("minimized, a game waiting");
+                OpenTablet(); await Delay(1500); L(ok(gameVisible && !GameFrozen) + "opened: the game is back"); ShowGame(false); await Delay(500);
                 CloseTablet(); await until(delegate { return ctl == null; }, 15000); await Delay(1000);
                 SetLiveMini(true); t = await until(delegate { return LiveShown && ctl != null; }, 15000);
                 L(ok(t >= 0) + "live view switched on while shut down: back in " + t + " ms");

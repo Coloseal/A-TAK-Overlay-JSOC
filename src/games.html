@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- The page behind the GAME button: pick one of the two games. It tells the app "play:1" or "play:2" and nothing else. -->
+<html lang="en"><head><meta charset="utf-8"><title>Games</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0b0e09;color:#e6ecdf;font-family:Bahnschrift,"Segoe UI",sans-serif;overflow:hidden;user-select:none;cursor:default}
+main{height:100%;padding:12px;display:flex;flex-direction:column;gap:12px}
+button{flex:1 1 0;min-height:0;position:relative;border:1px solid #39432f;border-radius:7px;overflow:hidden;background:#000;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;outline:0;transition:border-color .18s,transform .18s}
+button svg{position:absolute;inset:0;width:100%;height:100%;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+button:hover,button:focus-visible{border-color:#9fc65a}button:hover svg,button:focus-visible svg{transform:scale(1.05)}button:active{transform:scale(.985)}
+button::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 38%,#000c)}
+span{position:absolute;left:14px;right:14px;bottom:11px;z-index:1;display:block}
+b{display:block;font-size:clamp(17px,7.4vw,30px);line-height:1.02;font-weight:700;letter-spacing:.01em}
+i{display:flex;justify-content:space-between;gap:8px;font-style:normal;font-size:clamp(11px,3.7vw,15px);margin-top:5px;color:#c4ccba}
+#g2{border-color:#3d2a20}#g2:hover,#g2:focus-visible{border-color:#c8642a}#g2 b{letter-spacing:.14em;color:#efe6da}#g2 i{color:#b09c8c}
+.eye{animation:e 5.2s infinite}@keyframes e{0%,61%,64%,70%,100%{opacity:1}62.5%,67%{opacity:.18}}@media (prefers-reduced-motion:reduce){.eye{animation:none}}
+</style></head><body><main>
+<button id="g1"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c4a6b"/><stop offset=".5" stop-color="#d9824a"/><stop offset=".56" stop-color="#f2c07a"/></linearGradient></defs>
+<rect width="320" height="102" fill="url(#s)"/><circle cx="160" cy="92" r="21" fill="#ffe9b4"/><path d="M0 102V74h26V60h22v18h20V50h24v34h20v18zM320 102V70h-24V54h-26v24h-18V62h-22v26h-18v14z" fill="#26303a"/><path d="M0 180V102h320v78z" fill="#3b3a35"/>
+<path d="M160 100 28 180h34zM160 100l-34 80h34l2-80zM160 100l98 80h34z" fill="#8d8f8c"/><path d="M160 100 88 180h14zM160 100l58 80h-15z" fill="#54524c"/><g transform="translate(196 72)"><rect width="52" height="52" rx="5" fill="#b8452f"/><rect x="6" y="7" width="40" height="17" rx="2" fill="#15222c"/><rect y="31" width="52" height="5" fill="#f0d9a2"/><circle cx="9" cy="43" r="4" fill="#fff3c4"/><circle cx="43" cy="43" r="4" fill="#fff3c4"/></g>
+<g fill="#f6c83c" stroke="#a87412" stroke-width="1.5"><circle cx="150" cy="122" r="5"/><circle cx="142" cy="137" r="7"/><circle cx="130" cy="158" r="10"/></g></svg><span><b>Run Away From Nive</b><i><em style="font-style:normal">Runner</em><em id="t1" style="font-style:normal"></em></i></span></button>
+<button id="g2"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="r" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#2b1c12"/><stop offset=".5" stop-color="#0d0806"/><stop offset="1" stop-color="#020202"/></radialGradient><radialGradient id="v"><stop offset="0" stop-color="#ffb347"/><stop offset=".35" stop-color="#ff8a1e" stop-opacity=".55"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient></defs>
+<rect width="320" height="180" fill="url(#r)"/><path d="M0 180 112 100V58L0 0zM320 180 208 100V58L320 0z" fill="#050403"/><path d="M112 100h96l112 80H0z" fill="#0b0706"/><path d="M112 58h96L320 0H0z" fill="#040303"/>
+<path d="M160 34c-17 0-27 10-28 25l-3 10h8l1 14c-15 5-23 11-25 26l-8 48c-1 10 2 18 6 23h98c4-5 7-13 6-23l-8-48c-2-15-10-21-25-26l1-14h8l-3-10c-1-15-11-25-28-25z" fill="#010101"/>
+<g class="eye"><ellipse cx="160" cy="63" rx="46" ry="26" fill="url(#v)"/><path d="M141 59h38v7c-6 4-32 4-38 0z" fill="#ffc067"/></g></svg><span><b>ROLL CALL</b><i><em style="font-style:normal">Horror. Headphones on.</em><em id="t2" style="font-style:normal"></em></i></span></button>
+</main><script>
+'use strict';const say=n=>{try{window.chrome.webview.postMessage('play:'+n);}catch(e){}},$=q=>document.getElementById(q);
+$('g1').onclick=()=>say(1);$('g2').onclick=()=>say(2);
+addEventListener('keydown',e=>{const a=document.activeElement;if(e.key==='1')say(1);else if(e.key==='2')say(2);else if(/Arrow(Up|Down|Left|Right)/.test(e.key)){(a===$('g1')?$('g2'):$('g1')).focus();e.preventDefault();}});
+window.__gmConfig=o=>{$('t1').textContent=o.best>0?'BEST '+Number(o.best).toLocaleString('en-US'):'';const s=o.save|0,c=s&7,t=s>>24&7;$('t2').textContent=(s>>23&1)?'NIGHTMARE OPEN':t>0&&c>0?'CHAPTER '+c+' / 5':'';window.__gm=1;};
+</script></body></html>

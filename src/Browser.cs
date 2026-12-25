@@ -612,6 +612,7 @@ setInterval(function(){
             {
                 int nw = (int)Math.Round((w - 2 * m) * (showGame ? 1.0 / 3.0 : (showTools ? 0.38 : 0.34)));   // the game panel is exactly a third of the screen
                 int nx = w - m - rightInset - nw, nb = m + Math.Max(2, pad / 2) + botInset;
+                if (GameFills) { nx = m + rightInset; nw = w - 2 * nx; }   // Roll Call takes the whole screen; the page behind it is hidden
                 bool isNew = !rp.Visible;
                 rp.SetBounds(nx, notesTop, nw, Math.Max(40, h - nb - notesTop));
                 rp.Relayout(nw, rp.Height, sc);
@@ -634,7 +635,8 @@ setInterval(function(){
             int pl = inset ? m + rightInset : 0, pr = inset ? m + rightInset : 0;
             int pt = pageTop > 0 ? pageTop : (inset ? m + topInset : 0), pb = inset ? m + botInset : 0;
             int pageRight = rp != null ? pageW : w - pr;
-            if (ctl != null) ctl.Bounds = new Rectangle(pl, pt, Math.Max(10, pageRight - pl), Math.Max(10, h - pt - pb));
+            if (ctl != null && webShown && ctl.IsVisible == GameFills) ctl.IsVisible = !GameFills;
+            if (ctl != null && !GameFills) ctl.Bounds = new Rectangle(pl, pt, Math.Max(10, pageRight - pl), Math.Max(10, h - pt - pb));
         }
 
         // ---------- developer self-test (--selftest <folder>) ----------

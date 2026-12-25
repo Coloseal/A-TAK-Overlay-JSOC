@@ -6,3 +6,7 @@ version.txt.new
 TacOverlay.ini
 TacOverlay.ini.bak
 *.old
+# private pictures and recordings: only inside the release zip
+assets/nive.jpg
+assets/nive-face.jpg
+assets/sounds/

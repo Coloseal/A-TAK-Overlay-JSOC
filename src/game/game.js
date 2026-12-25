@@ -778,6 +778,8 @@ addEventListener('keydown',function(e){
  else if(a==='P')pauseGame();
 });
 addEventListener('blur',function(){dragging=false;pauseGame();});
+/* the tablet was minimized: wait right here, without a sound */
+document.addEventListener('visibilitychange',function(){if(document.hidden){pauseGame();if(ac)ac.suspend();}else{if(ac&&!paused)ac.resume();dirty=true;}});
 var dragging=false;
 function setFromX(x){var r=ui();setVol(Math.round((x-r.mx)/r.mw*20)*5,false);}
 cv.addEventListener('mousedown',function(e){

@@ -330,10 +330,11 @@ namespace TacOverlay
     // The game panel: a title strip (restart / close) and, under it, a second page view that fills the rest.
     class GamePanel : SidePanel
     {
-        public event Action CloseClicked;
-        public event Action ReloadClicked;
+        public event Action CloseClicked, ReloadClicked, BackClicked, WideClicked;
         readonly Label title = new Label();
-        readonly UiButton reload = new UiButton(Ui.Icon.Reload), close = new UiButton(Ui.Icon.Close);
+        readonly UiButton reload = new UiButton(Ui.Icon.Reload), close = new UiButton(Ui.Icon.Close), back = new UiButton(Ui.Icon.Back), wide = new UiButton(Ui.Icon.Side);
+        static readonly string[] Names = { "Games", "Run Away From Nive", "Roll Call" };
+        int pick;
         readonly ToolTip tips = new ToolTip();
         Font uiFont;
         Rectangle viewArea = new Rectangle(0, 0, 10, 10);
@@ -342,12 +343,26 @@ namespace TacOverlay
 
         public GamePanel()
         {
-            title.Text = "Run Away From Nive"; title.ForeColor = Ui.Green; title.TextAlign = ContentAlignment.MiddleLeft; title.AutoEllipsis = true;
+            title.Text = Names[0]; title.ForeColor = Ui.Green; title.TextAlign = ContentAlignment.MiddleLeft; title.AutoEllipsis = true;
             reload.Click += delegate { if (ReloadClicked != null) ReloadClicked(); };
             close.Click += delegate { if (CloseClicked != null) CloseClicked(); };
-            reload.TabStop = false; close.TabStop = false; close.Danger = true;
-            tips.SetToolTip(reload, "Restart the game"); tips.SetToolTip(close, "Close the game");
-            Controls.AddRange(new Control[] { title, reload, close });
+            back.Click += delegate { if (BackClicked != null) BackClicked(); };
+            wide.Click += delegate { if (WideClicked != null) WideClicked(); };
+            reload.TabStop = close.TabStop = back.TabStop = wide.TabStop = false; close.Danger = true;
+            tips.SetToolTip(reload, "Restart the game"); tips.SetToolTip(close, "Close the game"); tips.SetToolTip(back, "All games");
+            Controls.AddRange(new Control[] { title, reload, close, back, wide });
+            SetGame(0, false);
+        }
+
+        // which page is showing: 0 the list of games, 1 the runner, 2 Roll Call (that one can fill the whole screen)
+        public void SetGame(int n, bool isWide)
+        {
+            pick = n;
+            title.Text = Names[n];
+            back.Visible = reload.Visible = n != 0;
+            wide.Visible = n == 2;
+            wide.Glyph = isWide ? Ui.Icon.Side : Ui.Icon.Full; wide.Invalidate();
+            tips.SetToolTip(wide, isWide ? "Make it a side panel" : "Fill the screen");
         }
 
         public override void Relayout(int w, int h, double sc)
@@ -357,7 +372,10 @@ namespace TacOverlay
             int bs = row - 2 * p;
             close.SetBounds(w - p - bs, p, bs, bs);
             reload.SetBounds(close.Left - p - bs, p, bs, bs);
-            title.SetBounds(p * 2, p, Math.Max(10, reload.Left - 3 * p), bs);
+            wide.SetBounds(reload.Left - p - bs, p, bs, bs);
+            back.SetBounds(p, p, bs, bs);
+            int tl = pick == 0 ? p * 2 : back.Right + p, tr = pick == 0 ? close.Left : (pick == 2 ? wide.Left : reload.Left);
+            title.SetBounds(tl, p, Math.Max(10, tr - p - tl), bs);
             viewArea = new Rectangle(0, row, Math.Max(10, w), Math.Max(20, h - row));
         }
 
@@ -380,6 +398,12 @@ namespace TacOverlay
             new string[] { "voice4", "nive-start-4.mp3" },
             new string[] { "voice5", "nive-start-5.mp3" },
             new string[] { "voice6", "nive-start-6.mp3" }
+        };
+        // his lines in Roll Call (each one is optional)
+        public static readonly string[][] RollFiles = new string[][]
+        {
+            new string[] { "v:roll", "nive-roll-1.mp3" }, new string[] { "v:att", "nive-roll-2.mp3" }, new string[] { "v:ease", "nive-roll-3.mp3" }, new string[] { "v:hear", "nive-roll-4.mp3" },
+            new string[] { "v:there", "nive-roll-5.mp3" }, new string[] { "v:left", "nive-roll-6.mp3" }, new string[] { "v:turn", "nive-roll-7.mp3" }, new string[] { "v:scream", "nive-roll-8.mp3" }
         };
         const long MaxBytes = 12 * 1024 * 1024;
 
@@ -464,6 +488,9 @@ namespace TacOverlay
     {
         static string page;
         public static string Html { get { return page ?? (page = Text("TacOverlay.game.html")); } }
+        public static string PickerHtml { get { return Text("TacOverlay.games.html"); } }
+        // Roll Call: a first-person horror game, also written for this app (src\rollcall). Big, so it is not kept in memory.
+        public static string RollCallHtml { get { return Text("TacOverlay.rollcall.html"); } }
 
         static string Text(string name)
         {
@@ -477,6 +504,13 @@ namespace TacOverlay
         GamePanel game;
         CoreWebView2Controller gameCtl;
         bool gameVisible, gameCreating, gameInternalNav, gameLoaded;
+        int gamePick;              // what the game panel shows: 0 the list of games, 1 the runner, 2 Roll Call
+        bool gameHeld;             // a game is waiting, paused and frozen, while the tablet is minimized or something else is on screen
+        bool gameBack;             // ...and it comes back by itself when the tablet is opened again
+        long gameHeldAt; bool gameFreezing;
+        bool gameWide = true;      // Roll Call fills the whole screen (its button turns it into a side panel)
+        int testPick = 1;          // (the developer tests open this one directly)
+        bool GameFills { get { return gameVisible && gamePick == 2 && gameWide; } }
 
         void InitGame()
         {
@@ -485,9 +519,37 @@ namespace TacOverlay
             webHost.Controls.Add(game);
             game.CloseClicked += delegate { ShowGame(false); };
             game.ReloadClicked += delegate { GameLoad(true); FocusGame(); };
+            game.BackClicked += delegate { PickGame(0); };
+            game.WideClicked += delegate { SetGameWide(!gameWide); };
         }
 
-        void ToggleGame() { ShowGame(!gameVisible); }
+        void ToggleGame()
+        {
+            if (gameVisible) { HoldGame(false); if (webShown) PositionWeb(); lastSig = ""; RenderState(true); FocusPageNow(); return; }   // a running game waits, the X button ends it
+            if (!gameHeld) { gamePick = Program.TestMode ? testPick : 0; game.SetGame(gamePick, gameWide); }
+            ShowGame(true);
+        }
+
+        // Another page in the game panel: the list, or one of the games.
+        void PickGame(int n)
+        {
+            if (!gameVisible || n < 0 || n > 2) return;
+            gamePick = n;
+            game.SetGame(n, gameWide);
+            if (webShown) PositionWeb();
+            GameLoad(true);
+            lastSig = ""; RenderState(true);
+            FocusGame();
+        }
+
+        void SetGameWide(bool on)
+        {
+            gameWide = on;
+            game.SetGame(gamePick, gameWide);
+            if (webShown) PositionWeb();
+            lastSig = ""; RenderState(true);
+            FocusGame();
+        }
 
         void ShowGame(bool show)
         {
@@ -502,6 +564,7 @@ namespace TacOverlay
             if (notesVisible) { notesVisible = false; if (notes != null) notes.Save(); }
             if (toolsVisible) { toolsVisible = false; if (tools != null) tools.SaveAll(); }
             gameVisible = true;
+            gameHeld = gameBack = false;            // (a waiting game carries on)
             EnsureGameView();                       // makes the game's page view (it loads the game when ready)
             if (gameCtl != null) GameLoad(false);
             if (!open && !animating) OpenTablet();   // asked for while minimized: bring the tablet up
@@ -513,16 +576,41 @@ namespace TacOverlay
         // Stops the game and hides the panel. Safe to call any time.
         void CloseGame()
         {
-            if (!gameVisible) return;
+            if (!gameVisible && !gameHeld) return;
             gameVisible = false;
             if (game != null) game.Visible = false;
             DisposeGameView();
         }
 
+        // Puts the game aside without losing it: it pauses itself, is hidden, and a moment later it is frozen (no processor or
+        // graphics time at all). Only the list of games is simply closed.
+        void HoldGame(bool comeBack)
+        {
+            if (!gameVisible) return;
+            if (gamePick == 0 || gameCtl == null || !gameLoaded) { CloseGame(); return; }
+            gameVisible = false;
+            gameHeld = true; gameBack = comeBack; gameHeldAt = Now;
+            if (game != null) game.Visible = false;
+            try { gameCtl.IsVisible = false; } catch { }
+        }
+
+        bool GameFrozen { get { try { return gameCtl != null && gameCtl.CoreWebView2.IsSuspended; } catch { return false; } } }
+
+        // From the slow timer: the waiting game has had a moment to pause itself, now stop it completely.
+        async void FreezeGame()
+        {
+            if (!gameHeld || gameFreezing || gameCtl == null || Now - gameHeldAt < 1500 || GameFrozen) return;
+            gameFreezing = true;
+            try { await gameCtl.CoreWebView2.TrySuspendAsync(); } catch { }
+            gameFreezing = false;
+            gameHeldAt = Now;   // (did not work: try again a bit later)
+            if (gameVisible && GameFrozen) try { gameCtl.CoreWebView2.Resume(); } catch { }   // it was opened in the meantime
+        }
+
         // The game's page view is thrown away when the panel closes: the sound stops at once and the memory comes back.
         void DisposeGameView()
         {
-            gameLoaded = false;
+            gameLoaded = false; gameHeld = gameBack = false;
             if (gameCtl == null) return;
             CoreWebView2Controller c = gameCtl;
             gameCtl = null;
@@ -538,9 +626,9 @@ namespace TacOverlay
             {
                 gameInternalNav = true;
                 gameLoaded = true;
-                gameCtl.CoreWebView2.NavigateToString(RunnerGame.Html);
+                gameCtl.CoreWebView2.NavigateToString(gamePick == 0 ? RunnerGame.PickerHtml : (gamePick == 1 ? RunnerGame.Html : RunnerGame.RollCallHtml));
             }
-            catch { gameInternalNav = false; gameLoaded = false; }
+            catch (Exception ex) { gameInternalNav = false; gameLoaded = false; AppLog.Write("game page " + gamePick + ": " + ex.Message); }
         }
 
         void FocusGame()
@@ -577,8 +665,8 @@ namespace TacOverlay
         }
 
         // The game's page view is locked right down: it can only show the game page itself (no web addresses, no frames, no
-        // pop-ups, no downloads, no permissions, no dialogs) and every network request is refused. The page may tell the app
-        // exactly three things: its volume, whether it is muted, and a new best score.
+        // pop-ups, no downloads, no permissions, no dialogs) and every network request is refused. The page may only tell the app
+        // a few numbers: the volume, mute, a new best score, how far you are in Roll Call and its settings, and which game to open.
         void SecureGameView(CoreWebView2 wv)
         {
             LockDown(webEnv, wv, delegate { bool ok = gameInternalNav; gameInternalNav = false; return ok; });
@@ -595,6 +683,7 @@ namespace TacOverlay
                 AppLog.Write("game view problem: " + e.ProcessFailedKind);
                 BeginInvoke((MethodInvoker)delegate
                 {
+                    if (gameHeld) CloseGame();
                     if (!gameVisible) return;
                     ShowGame(false);
                     HotkeyNote("The game stopped - open it again");
@@ -651,13 +740,27 @@ namespace TacOverlay
             try
             {
                 CoreWebView2 wv = view.CoreWebView2;
+                int pick = gamePick;
+                if (pick == 0) { await wv.ExecuteScriptAsync("window.__gmConfig&&window.__gmConfig({best:" + cfg.GameBest + ",save:" + cfg.RollSave + "})"); return; }
+                if (pick == 2)
+                {
+                    await wv.ExecuteScriptAsync("window.__rcConfig&&window.__rcConfig({volume:" + cfg.GameVolume + "/100,muted:" + (cfg.GameMuted ? "true" : "false") + ",save:" + cfg.RollSave + ",set:" + cfg.RollSet + (cfg.PlayTest ? ",test:1" : "") + "})");
+                    foreach (string[] f in GameSounds.RollFiles)
+                    {
+                        string file = f[1];
+                        string data = await System.Threading.Tasks.Task.Run(() => GameSounds.Read(file));
+                        if (view != gameCtl || gamePick != pick) return;
+                        if (data != null) await wv.ExecuteScriptAsync("window.__rcSound&&window.__rcSound('" + f[0] + "','" + data + "')");
+                    }
+                    return;
+                }
                 await wv.ExecuteScriptAsync("window.__rrConfig&&window.__rrConfig({volume:" + cfg.GameVolume + ",muted:" + (cfg.GameMuted ? "true" : "false") + ",best:" + cfg.GameBest + "})");
                 await SendSong(view);
                 foreach (string[] f in GameSounds.Files)
                 {
                     string name = f[0], file = f[1];
                     string data = await System.Threading.Tasks.Task.Run(() => GameSounds.Read(file));
-                    if (view != gameCtl) return;                    // the panel was closed meanwhile
+                    if (view != gameCtl || gamePick != pick) return;   // closed, or another game was opened meanwhile
                     if (data != null) await wv.ExecuteScriptAsync("window.__rrSound&&window.__rrSound('" + name + "','" + data + "')");   // base64: only letters, digits, + / =
                 }
             }
@@ -684,7 +787,8 @@ namespace TacOverlay
             finally { sendingSong = false; }
         }
 
-        // "vol:0-100", "mute:0|1", "best:<score>", "song:1" (the next song, please) - anything else is ignored
+        // "vol:0-100", "mute:0|1", "best:<score>", "song:1" (the next song, please); from the list "play:1|2"; from Roll Call
+        // "rc:<progress>" and "rs:<its settings>". Anything else is ignored, and so is a page that is not the one open now.
         void GameMessage(string m)
         {
             if (m == null || m.Length > 14) return;
@@ -693,6 +797,17 @@ namespace TacOverlay
             int v;
             if (!int.TryParse(m.Substring(colon + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out v)) return;
             string key = m.Substring(0, colon);
+            if (key == "play") { if (gamePick == 0 && (v == 1 || v == 2)) BeginInvoke((MethodInvoker)delegate { PickGame(v); }); return; }
+            if (gamePick == 2)
+            {
+                if (key == "vol" && v <= 100) { cfg.GameVolume = v; cfg.GameMuted = false; }
+                else if (key == "rc" && v < 1 << 27) cfg.RollSave = v;
+                else if (key == "rs" && v < 1 << 17) cfg.RollSet = v;
+                else return;
+                SaveState();
+                return;
+            }
+            if (gamePick != 1) return;
             if (key == "song") { BeginInvoke((MethodInvoker)async delegate { await Delay(400); await SendSong(gameCtl); }); return; }
             if (key == "vol" && v <= 100) cfg.GameVolume = v;
             else if (key == "mute" && v <= 1) cfg.GameMuted = v == 1;
@@ -739,6 +854,117 @@ namespace TacOverlay
         {
             System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(json.Replace("\\\"", "\""), "\"" + name + "\":(-?[\\d\\.]+)");
             return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : -999;
+        }
+
+        // ---------- developer test: --rolltest <folder> [atak|pilot] : the list of games, then Roll Call inside the real program ----------
+        async System.Threading.Tasks.Task<bool> GameUntil(string js, int maxMs)
+        {
+            for (int t = 0; t < maxMs; t += 150) { if (gameCtl != null && (await GameEval(js)) == "true") return true; await Delay(150); }
+            return false;
+        }
+
+        async System.Threading.Tasks.Task GameClickOn(string find)
+        {
+            string at = (await GameEval("(function(){var e=" + find + ";if(!e)return '';var r=e.getBoundingClientRect();return (r.left+r.width/2).toFixed(1)+','+(r.top+r.height/2).toFixed(1);})()")).Trim('"');
+            string[] xy = at.Split(',');
+            if (xy.Length != 2) return;
+            await GameClick(double.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        public async void RunRollTest(string dir)
+        {
+            StringBuilder log = new StringBuilder();
+            Action<string> L = delegate (string s) { log.AppendLine(s); try { File.WriteAllText(Path.Combine(dir, "rolltest.txt"), log.ToString()); } catch { } };
+            Func<string, System.Threading.Tasks.Task<string>> fps = async delegate (string what)
+            {
+                await GameEval("window.__f=[];(function(){var a=performance.now(),e=a+4000;(function k(t){window.__f.push(performance.now()-a);a=performance.now();if(a<e)requestAnimationFrame(k);})();})()");
+                await Delay(4400);
+                return what + ": " + await GameEval("(function(){var f=window.__f.slice(3).sort(function(a,b){return a-b;}),s=f.reduce(function(a,b){return a+b;},0);return (1000*f.length/s).toFixed(1)+' fps, 95% of frames under '+f[Math.floor(f.length*0.95)].toFixed(1)+' ms, worst '+f[f.length-1].toFixed(0)+' ms, scale '+GFX.scale+', '+GFX.w+'x'+GFX.h;})()");
+            };
+            try
+            {
+                int waited = 0;
+                while ((ctl == null || !webShown || animating) && waited < 20000) { await Delay(200); waited += 200; }
+                await Delay(1200);
+                testPick = 0; cfg.GameBest = 12345;
+                PressExtra("GAME");
+                L("list of games ready: " + await GameUntil("window.__gm===1", 12000) + "  panel " + game.Width + " of " + webHost.ClientSize.Width);
+                await Delay(700); Shot(Path.Combine(dir, "r01_list.png"));
+                System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+                await GameClickOn("document.getElementById('g2')");
+                bool ok = await GameUntil("window.__rcReady===true", 45000);
+                L("Roll Call ready: " + ok + " after " + sw.ElapsedMilliseconds + " ms; pick=" + gamePick + "; panel " + game.Width + " of " + webHost.ClientSize.Width + "; map page visible=" + ctl.IsVisible + " (expect False)");
+                L("page errors: " + await GameEval("(window.__err||[]).join('; ')") + "  gl error " + await GameEval("GFX.gl.getError()") + "  card " + await GameEval("(function(){var g=GFX.gl,x=g.getExtension('WEBGL_debug_renderer_info');return x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'?';})()"));
+                await Delay(1500); Shot(Path.Combine(dir, "r02_title.png"));
+                L(await fps("title screen"));
+                if (Path.GetFileName(dir).Contains("perf"))
+                {
+                    // the heavy places of every chapter, looking round, with him in view
+                    await GameEval("window.__bot=1");
+                    string[][] spots =
+                    {
+                        new string[] { "2", "8,0,10.5", "8,0,4" }, new string[] { "3", "0,0,11.2", "-9,0,11.2" }, new string[] { "4", "-2,0,-1.5", "-8,0,-1.5" }, new string[] { "5", "-5.6,0,4.8", "3,0,-3.6" }, new string[] { "1", "3,0,-1.8", "10,0,-1.8" }
+                    };
+                    foreach (string[] sp in spots)
+                    {
+                        await GameEval("G.begin(" + sp[0] + ",0);window.__s=0"); bool up = await GameUntil("G.state==='play'", 15000); await Delay(700);
+                        await GameEval("(function(){G.co=[];G.ghost=true;var P=G.P,N=G.N;P.p=[" + sp[1] + "];if(!N.on){N.form('torn');N.place([" + sp[2] + "],P.p);N.brainy=false;}var a=P.yaw;setInterval(function(){P.yaw+=0.02;},16);Q.fix=0;})()");
+                        await Delay(1500); L("chapter " + sp[0] + " ready=" + up + "  " + await fps("looking round"));
+                        L("    errors: " + await GameEval("(window.__err||[]).join('; ')"));
+                        Shot(Path.Combine(dir, "p" + sp[0] + ".png"));
+                    }
+                    L("DONE"); Quit(); return;
+                }
+                Native.ForceForeground(webHost.Handle); await Delay(300); FocusGame(); await Delay(300);
+                await GameClickOn("[].filter.call(document.querySelectorAll('#title button'),function(b){return /NEW GAME/.test(b.textContent);})[0]");
+                await Delay(6500);
+                L("new game: " + await GameEval("G.state+' chapter '+G.ch+', mouse held by the game: '+(document.pointerLockElement!==null)+', sound '+(SND.ac?SND.ac.state:'none')"));
+                Shot(Path.Combine(dir, "r03_play.png"));
+                L(await fps("playing, whole screen"));
+                // real key and mouse events, the way they reach the page when you play
+                string was = await GameEval("G.P.p[2].toFixed(2)+' '+G.P.yaw.toFixed(2)+' torch '+G.P.torch");
+                await gameCtl.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"w\",\"code\":\"KeyW\",\"windowsVirtualKeyCode\":87,\"text\":\"w\"}");
+                for (int i = 1; i <= 12; i++) await gameCtl.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":" + (300 + i * 12) + ",\"y\":200}");
+                L(await fps("walking"));
+                await gameCtl.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"w\",\"code\":\"KeyW\",\"windowsVirtualKeyCode\":87}");
+                await GameKey("f", "KeyF", 70, "f"); await Delay(300);
+                L("real keys: place, look, torch  " + was + " -> " + await GameEval("G.P.p[2].toFixed(2)+' '+G.P.yaw.toFixed(2)+' torch '+G.P.torch") + ", still holding W: " + await GameEval("!!IN.k.KeyW"));
+                SetGameWide(false); await Delay(900);
+                L("side panel: " + game.Width + " of " + webHost.ClientSize.Width + "; map page visible=" + ctl.IsVisible + " (expect True); state " + await GameEval("G.state"));
+                Shot(Path.Combine(dir, "r04_side.png"));
+                L(await fps("side panel"));
+                SetGameWide(true); await Delay(500);
+                await GameEval("window.chrome.webview.postMessage('play:1');window.chrome.webview.postMessage('best:9999999');window.chrome.webview.postMessage('rc:999999999')"); await Delay(500);
+                L("messages it may not send are ignored: pick=" + gamePick + " best=" + cfg.GameBest + " save=" + cfg.RollSave);
+                await GameEval("G.top=3;G.ch=2;G.cp=1;APP.save()"); await Delay(400);
+                PickGame(0); L("back to the list: " + await GameUntil("window.__gm===1", 8000) + "  panel " + game.Width + ", map page visible=" + ctl.IsVisible + ", progress line " + await GameEval("document.getElementById('t2').textContent"));
+                await Delay(500); Shot(Path.Combine(dir, "r05_list.png"));
+                cfg.PlayTest = true;
+                PickGame(2); ok = await GameUntil("window.__rcReady===true", 45000); await Delay(300);
+                L("play test: god=" + await GameEval("!!G.god") + ", buttons " + await GameEval("[].map.call(document.querySelectorAll('#title button'),function(b){return b.textContent}).join(', ')"));
+                L("opened again: " + ok + ", first button: " + await GameEval("document.querySelector('#title button').textContent"));
+                await GameClickOn("document.querySelector('#title button')"); await Delay(3000);
+                bool held = await GameEval("document.pointerLockElement!==null") == "true";
+                L("playing: " + (Path.GetFileName(dir).Contains("card") ? await GameEval("G.state") : (await GameUntil("G.state==='play'", 15000)).ToString())); await GameEval("window.__mark=4242"); string at0 = await GameEval("G.ch+' '+G.cp+' '+G.P.p.map(function(v){return v.toFixed(2)}).join()");
+                CloseTablet(); await Delay(900);
+                L("minimized while playing (mouse held " + held + "): waiting=" + gameHeld + " view kept=" + (gameCtl != null) + ", mouse free again=" + (Cursor.Clip == SystemInformation.VirtualScreen || Cursor.Clip.Width >= Screen.PrimaryScreen.Bounds.Width) + " " + Cursor.Clip);
+                for (int i = 0; i < 40 && !GameFrozen; i++) await Delay(200);
+                L("frozen while minimized=" + GameFrozen + " (expect True)");
+                await Delay(6000);
+                OpenTablet(); await Delay(1500);
+                L("opened again: game open=" + gameVisible + " (expect True), frozen=" + GameFrozen + ", same game=" + await GameEval("window.__mark") + ", state " + await GameEval("G.state") + ", place " + at0 + " -> " + await GameEval("G.ch+' '+G.cp+' '+G.P.p.map(function(v){return v.toFixed(2)}).join()"));
+                Shot(Path.Combine(dir, "r06_back.png"));
+                Native.ForceForeground(webHost.Handle); await Delay(300); FocusGame(); await Delay(300);   // (a real click does this by itself)
+                await GameClickOn("document.querySelector('#pause .bt button')"); await Delay(1200);
+                L("GO ON -> state " + await GameEval("G.state") + ", sound " + await GameEval("SND.ac.state") + ", mouse held " + await GameEval("document.pointerLockElement!==null"));
+                ToggleGame(); await Delay(500); L("GAME button: map visible=" + ctl.IsVisible + " waiting=" + gameHeld); ToggleGame(); await Delay(800); L("GAME button again: open=" + gameVisible + " same game=" + await GameEval("window.__mark"));
+                game.ClickClose(); await Delay(600); L("X button: ended=" + (gameCtl == null && !gameHeld) + ", map visible=" + ctl.IsVisible);
+                string tmpIni = Path.Combine(dir, "roll.ini"); cfg.Save(tmpIni); Config back = Config.Load(tmpIni);
+                L("saved: " + back.RollSave + " = " + cfg.RollSave + ", settings " + back.RollSet + ", play test kept=" + back.PlayTest);
+                L("DONE");
+            }
+            catch (Exception ex) { L("FAILED: " + ex); }
+            Quit();
         }
 
         public async void RunGameTest(string dir)
@@ -963,14 +1189,16 @@ namespace TacOverlay
                 PressExtra("GAME"); bool again = await GameReady(10000); await Delay(1200);
                 L("reopened -> ready=" + again + " best on the title " + Num(await GameEval("window.__rr()"), "best") + " (expect " + cfg.GameBest + "), volume " + Num(await GameEval("window.__rr()"), "vol"));
                 ShowNotes(true); await Delay(500);
-                L("notes opened -> game visible=" + gameVisible + " view thrown away=" + (gameCtl == null));
+                L("notes opened -> game visible=" + gameVisible + " waiting=" + gameHeld);
                 ShowGame(true); await GameReady(10000);
                 L("game again -> notes=" + notesVisible + " game=" + gameVisible);
                 ShowTools(0); await Delay(400);
                 L("tools opened -> game visible=" + gameVisible);
                 ShowGame(true); await GameReady(10000);
+                await GameEval("window.__rrStart();window.__mark=77"); await Delay(600);
                 CloseTablet(); await Delay(800);
-                L("tablet minimized -> game=" + gameVisible + " view thrown away=" + (gameCtl == null));
+                L("tablet minimized -> game=" + gameVisible + " waiting=" + gameHeld);
+                OpenTablet(); await Delay(1200); L("opened again -> game=" + gameVisible + " same=" + await GameEval("window.__mark") + " " + await GameEval("window.__rr()")); CloseTablet(); await Delay(800);
                 PressExtra("GAME"); await GameReady(10000); await Delay(800);
                 L("pressed GAME while minimized -> open=" + open + " game=" + gameVisible);
                 Shot(Path.Combine(dir, "g10_from_minimized.png"));
@@ -1058,7 +1286,7 @@ namespace TacOverlay
         {
             if (tools == null) return;
             if (show && notesVisible) { notesVisible = false; if (notes != null) notes.Save(); }
-            if (show) CloseGame();
+            if (show) HoldGame(false);
             toolsVisible = show;
             if (!show) tools.SaveAll();
             if (!open && !animating && show) { focusNotesOnOpen = false; OpenTablet(); }   // asked for while minimized: bring it up
@@ -1075,7 +1303,7 @@ namespace TacOverlay
             DateTime d = cfg.Zulu ? DateTime.UtcNow : DateTime.Now;
             notes.AppendLog("[" + d.ToString("HH:mm:ss") + (cfg.Zulu ? "Z" : "") + "] ");
             if (toolsVisible) { toolsVisible = false; tools.SaveAll(); }
-            CloseGame();
+            HoldGame(false);
             notesVisible = true; focusNotesOnOpen = true;
             notes.GotoPage(3);
             if (!open && !animating) OpenTablet();

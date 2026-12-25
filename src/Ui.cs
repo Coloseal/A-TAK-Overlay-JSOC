@@ -70,7 +70,7 @@ namespace TacOverlay
         }
 
         // ---------- icons (drawn, so they are crisp at any size) ----------
-        public enum Icon { None, Gear, Globe, Live, Timer, Notes, Game, Back, Forward, Reload, Stop, Home, Shield, Close, Lock, Warn }
+        public enum Icon { None, Gear, Globe, Live, Timer, Notes, Game, Back, Forward, Reload, Stop, Home, Shield, Close, Lock, Warn, Side, Full }
 
         public static void DrawIcon(Graphics g, Icon ic, float cx, float cy, float r, Color c, float weight)
         {
@@ -136,6 +136,12 @@ namespace TacOverlay
                     case Icon.Lock:
                         using (GraphicsPath s = Round(new RectangleF(cx - r * 0.72f, cy - r * 0.10f, r * 1.44f, r * 1.04f), r * 0.2f)) g.FillPath(b, s);
                         g.DrawArc(p, cx - r * 0.44f, cy - r * 0.92f, r * 0.88f, r * 1.2f, 180, 180);
+                        break;
+                    case Icon.Side:
+                    case Icon.Full:
+                        using (GraphicsPath s = Round(new RectangleF(cx - r, cy - r * 0.72f, r * 2f, r * 1.44f), r * 0.2f)) g.DrawPath(p, s);
+                        if (ic == Icon.Side) g.FillRectangle(b, cx + r * 0.30f, cy - r * 0.60f, r * 0.60f, r * 1.20f);
+                        else g.FillRectangle(b, cx - r * 0.72f, cy - r * 0.44f, r * 1.44f, r * 0.88f);
                         break;
                     case Icon.Warn:
                         g.DrawPolygon(p, new PointF[] { new PointF(cx, cy - r * 0.86f), new PointF(cx + r, cy + r * 0.82f), new PointF(cx - r, cy + r * 0.82f) });
@@ -330,7 +336,7 @@ namespace TacOverlay
                 case "LIVE": return cfg.LiveMini ? "Live corner view: on" : "Live corner view: off";
                 case "TIMERMENU": return "Timers";
                 case "NOTES": return notesVisible ? "Close notes" : "Notes";
-                case "GAME": return gameVisible ? "Close game" : "Run Away From Nive";
+                case "GAME": return gameVisible ? "Hide game" : (gameHeld ? "Back to the game" : "Games");
             }
             return "";
         }

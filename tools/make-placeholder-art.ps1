@@ -1,4 +1,4 @@
-# Makes simple stand-in pictures for any of assets\device.png, mfd.png, emblem.png, icon.ico, nive.jpg that are missing, so the project
+# Makes simple stand-in pictures for any of assets\device.png, mfd.png, emblem.png, icon.ico, nive.jpg, nive-face.jpg that are missing, so the project
 # can be built from the public source without the third-party photos used in the official releases.
 # (build.ps1 calls this automatically. Drop your own pictures into assets\ to replace the stand-ins.)
 param([string]$Root = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)))
@@ -74,6 +74,18 @@ if (-not (Test-Path $nv)) {
     $g.FillEllipse($ink, 36, 48, 14, 16); $g.FillEllipse($ink, 78, 48, 14, 16); $g.FillRectangle($ink, 40, 84, 48, 8); $ink.Dispose()
     $g.Dispose(); $bmp.Save($nv, [System.Drawing.Imaging.ImageFormat]::Jpeg); $bmp.Dispose()
     Write-Host "made stand-in assets\nive.jpg"
+}
+
+# ---- the picture he wears in Roll Call: the same plain face with a helmet and goggles ----
+$nf = Join-Path $assets 'nive-face.jpg'
+if (-not (Test-Path $nf)) {
+    $bmp = New-Object System.Drawing.Bitmap 396, 400
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.Clear((C 60 62 58))
+    $skin = New-Object System.Drawing.SolidBrush (C 200 152 120); $hat = New-Object System.Drawing.SolidBrush (C 74 80 56); $ink = New-Object System.Drawing.SolidBrush (C 40 28 24)
+    $g.FillEllipse($skin, 78, 60, 240, 320); $g.FillPie($hat, 50, 10, 296, 270, 180, 180); $g.FillRectangle($ink, 92, 150, 212, 58)
+    $g.FillEllipse($ink, 182, 232, 32, 22); $g.FillRectangle($ink, 146, 300, 104, 12); $skin.Dispose(); $hat.Dispose(); $ink.Dispose()
+    $g.Dispose(); $bmp.Save($nf, [System.Drawing.Imaging.ImageFormat]::Jpeg); $bmp.Dispose()
+    Write-Host "made stand-in assets\nive-face.jpg"
 }
 
 # ---- icon.ico (PNG-compressed icon with 6 sizes, built from emblem.png) ----

@@ -32,7 +32,7 @@ function Get-WebView2Dlls {
 Get-WebView2Dlls
 
 # The official releases use photos that are not in the public source. If any picture is missing, make simple stand-ins.
-foreach ($a in 'device.png', 'mfd.png', 'emblem.png', 'icon.ico', 'nive.jpg') {
+foreach ($a in 'device.png', 'mfd.png', 'emblem.png', 'icon.ico', 'nive.jpg', 'nive-face.jpg') {
     if (-not (Test-Path (Join-Path $root "assets\$a"))) { & "$root\tools\make-placeholder-art.ps1" -Root $root; break }
 }
 
@@ -46,6 +46,14 @@ $page = [IO.File]::ReadAllText("$root\src\game\page.html", $utf8)
 $page = $page.Replace('{{nive}}', [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\assets\nive.jpg"))).Replace('{{scripts}}', $js)
 [IO.File]::WriteAllText("$obj\game.html", $page, $utf8)
 
+# Roll Call, the second game: the same idea. The sound-making part goes in by itself, because the page also runs it in the background.
+$rc = { param($names) (-split $names | ForEach-Object { [IO.File]::ReadAllText("$root\src\rollcall\$_.js", $utf8) }) -join "`n" }
+$page = [IO.File]::ReadAllText("$root\src\rollcall\page.html", $utf8)
+$page = $page.Replace('{{synth}}', (& $rc 'core synth sounds'))
+$page = $page.Replace('{{scripts}}', (& $rc 'mats gfx mesh nive-mesh nive atlas props world view audio player hunter ui game kit tablet ch1 ch2 ch3 ch4 ch5 ending main'))
+$page = $page.Replace('{{face}}', [Convert]::ToBase64String([IO.File]::ReadAllBytes("$root\assets\nive-face.jpg")))
+[IO.File]::WriteAllText("$obj\rollcall.html", $page, $utf8)
+
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /unsafe `
     /out:"$dist\TacOverlay.exe" `
     /win32icon:"$root\assets\icon.ico" `
@@ -55,6 +63,8 @@ $page = $page.Replace('{{nive}}', [Convert]::ToBase64String([IO.File]::ReadAllBy
     /resource:"$root\assets\mfd.png,TacOverlay.mfd.png" `
     /resource:"$root\src\settings.html,TacOverlay.settings.html" `
     /resource:"$obj\game.html,TacOverlay.game.html" `
+    /resource:"$obj\rollcall.html,TacOverlay.rollcall.html" `
+    /resource:"$root\src\games.html,TacOverlay.games.html" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:"$lib\Microsoft.Web.WebView2.Core.dll" `
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Xaml.dll /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll" /r:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\PresentationCore.dll" `
     "$root\src\Program.cs" "$root\src\Themes.cs" "$root\src\SettingsForm.cs" "$root\src\Updater.cs" "$root\src\Browser.cs" "$root\src\Panels.cs" "$root\src\Tools.cs" "$root\src\Ui.cs" "$root\src\Sleep.cs"
